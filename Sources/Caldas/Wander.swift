@@ -31,6 +31,7 @@ struct WanderStep {
     var stalk: Float = 0
     var stretch: Float = 0
     var awake = false
+    var social = false
     var napAge: Float?
 
     var airborne: Bool { flight != nil }
@@ -324,6 +325,7 @@ struct Wander {
                 step.speed = Float(travel / max(dt, 0.0001))
                 step.awake = true
                 step.pivot = pivot
+                step.social = true
                 step.stalk = meeting.speed < 50 && travel > 0 ? 0.51 : 0
                 return step
             }

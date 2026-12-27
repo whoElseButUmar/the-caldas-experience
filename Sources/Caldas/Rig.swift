@@ -60,6 +60,8 @@ struct Pose {
     var nest: Float = 0
     var contact = V.zero
     var toeCorrection = SIMD4<Float>.zero
+    var footholds = [V](repeating: .zero, count: 4)
+    var clearance: Float = 0
     var greeting: Float = 0
 
     // Use the same hinge for the chin, the soft tissue and the bite target.
@@ -257,7 +259,7 @@ struct Pose {
         let flight = jump * 0.59
         let floorLift = -0.128 * ease(abs(roll) / 0.96)
         let center = V(0, 0.72, 0)
-        let axis = position(shift + up * (flight + floorLift)) * rotation(yaw, up)
+        let axis = position(shift + front * clearance + up * (flight + floorLift)) * rotation(yaw, up)
         let trunk = axis * position(center) * rotation(roll, front) * rotation(leapPitch, right) * position(-center)
 
         let hips = pelvis
@@ -344,6 +346,7 @@ struct Pose {
             paw += V(d * 0.036, 0.129, 0.341) * jump
             paw += V(d * 0.074, 0.913, 0.223) * boxing
             paw += l ? left : rightPaw
+            paw += footholds[i]
             paw += pendulum * (0.83 * jump + 0.27 * ease(step.y * 4))
             paw += V(d * 0.124, 0, -0.099 * d) * flank
             if l {
@@ -401,7 +404,7 @@ struct Pose {
                 V(
                     rearX, rearY,
                     rearTrack + 0.06 * moving - 0.137 * bound + 0.408 * sit - 0.214 * jump + 0.27 * onSide) + hind
-                + kick
+                + kick + footholds[i + 2]
             let thigh =
                 hips + V(d * (0.248 + 0.043 * rear.support), 0.082 + 0.036 * rear.support, -0.127 + 0.209 * hind.z)
             let ankle = heel + V(0, 0.033, -0.064)

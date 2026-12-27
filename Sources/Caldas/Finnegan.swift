@@ -314,6 +314,18 @@ struct Finnegan {
         if activity == .cruise {
             goal.y += min(63, length(goal - position) * 0.16) * sin(1.32 * age)
         }
+        // When both kittens are watching, arc over their ears on the way
+        // past. Steer early enough to keep the fins clear of their faces.
+        if let companion, cat != nil {
+            let nextX = position.x + velocity.x * 0.38
+            for base in [feet, local(companion.feet)] {
+                let across = min(abs(nextX - base.x), abs(goal.x - base.x))
+                let close = ease((178 - across) / 84)
+                if base.y < position.y && base.y + 154 <= high.y {
+                    goal.y += max(0, base.y + 154 - goal.y) * close
+                }
+            }
+        }
         let gap = inside(goal) - position
         let distance = length(gap)
         let dx = (face ?? (position.x + gap.x)) - position.x

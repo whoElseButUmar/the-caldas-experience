@@ -55,6 +55,54 @@ struct Rehearsal {
 
 #if !OFFLINE_RENDER
     @main struct CompanyChecks {
+        static func checkSpacing(_ w: Rehearsal, scene: Routine) {
+            let his = w.cat
+            let hers = w.cats.herMotion
+            let dx = Float((hers.feet.x - his.feet.x) / (40 * w.scale))
+            let dy = Float((hers.feet.y - his.feet.y) / (40 * w.scale))
+            if abs(dx) > 3.7 || abs(dy) > 3 { return }
+            let a = his.pose.skeleton()
+            let b = hers.pose.skeleton()
+            for i in [Part.head, .bib, .hip] {
+                for j in [Part.head, .bib, .hip] {
+                    let delta = V(dx, dy, 0) + 0.923 * point(b[j.rawValue], .zero) - point(a[i.rawValue], .zero)
+                    let heads = (i == .head ? 1 : 0) + (j == .head ? 1 : 0)
+                    let minimum: Float = heads == 2 ? 0.86 : heads == 1 ? 0.68 : 0.86
+                    precondition(length(delta) > minimum, "\(scene) crossed \(i) and \(j) at \(w.clock)")
+                }
+            }
+        }
+
+        static func checkTransitions() {
+            var w = Rehearsal()
+            w.cats.automatic = false
+            for scene in [Routine.nest, .zoom, .rub, .kiss, .cursor, .compete, .tumble] {
+                w.cats.request(scene)
+                var played = false
+                for _ in 0..<1200 {
+                    let before = [w.cat, w.cats.herMotion]
+                    w.advance(1 / 60)
+                    checkSpacing(w, scene: scene)
+                    guard let m = w.cats.meeting, m.elapsed > 0.3 else { continue }
+                    if [.cursor, .compete, .nest].contains(scene) {
+                        for (a, b) in zip(before, [w.cat, w.cats.herMotion]) {
+                            precondition(abs(a.feet.x - b.feet.x) < 0.1, "Slid while sitting in \(scene)")
+                        }
+                    }
+                    if m.elapsed > 5.2 {
+                        played = true
+                        break
+                    }
+                }
+                precondition(played, "Failed to switch to \(scene)")
+            }
+            w.cats.interrupt()
+            for _ in 0..<45 {
+                w.advance(1 / 60)
+                checkSpacing(w, scene: .tumble)
+            }
+        }
+
         static func checkMenu() {
             let options = Routine.groups.flatMap { $0.1 }
             precondition(Set(options) == Set(Routine.allCases) && options.count == Routine.allCases.count)
@@ -88,6 +136,7 @@ struct Rehearsal {
 
         static func main() {
             checkMenu()
+            checkTransitions()
             let nose = Model().vertices.filter { $0.pos.w == Float(Part.head.rawValue) && $0.normal.w == 4 }
             let sample = nose.map { V($0.pos.x, $0.pos.y, $0.pos.z) }
             guard let leather = sample.min(by: { length($0 - Model.noseTip) < length($1 - Model.noseTip) }) else {
@@ -145,6 +194,7 @@ struct Rehearsal {
                             precondition(world.walk.onWindow && world.cats.herWalk.onWindow)
                         }
                         swing = max(swing, abs(her.pose.ribbonSwing))
+                        if !m.waitingAlone && i % 3 == 0 { checkSpacing(world, scene: scene) }
                         if i % 7 == 0 {
                             for cat in [world.cat, her] {
                                 precondition(world.frame.contains(cat.feet))
@@ -159,6 +209,13 @@ struct Rehearsal {
                     }
                     precondition(played && world.cats.meeting == nil, "Did not finish \(scene) at \(hz) Hz")
                     precondition(world.cats.he.memory.favorites[scene.rawValue] != nil)
+                    for _ in 0..<hz {
+                        world.advance(1 / Double(hz))
+                        checkSpacing(world, scene: scene)
+                        for kitten in [world.cat, world.cats.herMotion] {
+                            precondition(kitten.pose.sit + kitten.pose.lie > 0.7, "Stood abruptly after \(scene)")
+                        }
+                    }
                     if scene == .bow { precondition(stole && swing > 0.05) }
                     if scene == .moonlight { precondition(circled && crossings == 4) }
                 }

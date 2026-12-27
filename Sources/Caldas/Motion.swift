@@ -63,6 +63,9 @@ struct Motion {
     private var dynamics = Dynamics()
     private var supports = [Float?](repeating: nil, count: 4)
     private var headingRate: Float = 0
+    private var paired = false
+    private var releaseAge: Float = 2
+    private var releaseHeading: Float = 0
 
     mutating func placeHead(_ delta: V) { pose.contact = delta }
 
@@ -88,6 +91,52 @@ struct Motion {
             }
         }
     }
+    private struct Print {
+        var anchor: V?
+        var lift: Float = 0
+    }
+    private var prints = [Print](repeating: Print(), count: 4)
+
+    // A turn moves a planted paw in two dimensions. Keep its ground point
+    // through the turn, then lift and replace it before the leg overextends.
+    private mutating func plantTurningFeet(_ delta: V, dt: Float) {
+        let enabled =
+            (paired || releaseAge < 1.5) && pose.airborne == 0 && pose.jump < 0.02
+            && abs(pose.roll) < 0.12 && pose.nest < 0.01 && pose.lie < 0.6
+        for i in 0..<4 { pose.footholds[i] = .zero }
+        guard enabled else {
+            for i in 0..<4 { prints[i] = Print() }
+            return
+        }
+        let bones = pose.skeleton()
+        let inverse = rotation(-pose.yaw, up)
+        for (i, part) in [Part.pawL, .pawR, .footL, .footR].enumerated() {
+            let foot = point(bones[part.rawValue], .zero)
+            guard foot.y < 0.154 else {
+                prints[i] = Print()
+                continue
+            }
+            let anchor = (prints[i].anchor ?? (foot + delta)) - delta
+            var error = anchor - foot
+            error.y = 0
+            let reach: Float = i == 0 || i == 3 ? 0.155 : 0.213
+            if length(error) > reach && prints[i].lift == 0 {
+                prints[i].lift = 1
+            }
+            let lift = prints[i].lift
+            let offset = error * min(1, reach / max(length(error), 0.001)) * ease(lift == 0 ? 1 : lift)
+            prints[i].anchor = foot + offset
+            prints[i].lift = max(0, lift - dt * 7.6)
+            pose.footholds[i] = point(inverse, offset) + up * (0.105 * sin(.pi * lift))
+        }
+    }
+
+    private(set) var previousDepth: Float = 0
+
+    mutating func setClearance(_ depth: Float) {
+        pose.clearance = depth
+    }
+
     private var biteOffset = V.zero
     var allowsMoreMesses = true
     var encounter: Encounter?
@@ -219,6 +268,14 @@ struct Motion {
         let pace = length(filtered)
         let oldIdle = idle
         idle = move || down || hold || reset || abs(wheel) > 0.1 ? 0 : idle + dt
+        let together = route?.social == true
+        if paired && !together && route?.active == false && !focus {
+            releaseAge = 0
+            releaseHeading = pose.yaw
+            quiet = 0.65
+        }
+        paired = together
+        releaseAge = reset || together || focus || route?.active == true ? 2 : releaseAge + dt
         if route?.awake == true {
             idle = 0
             quiet = 0
@@ -605,7 +662,21 @@ struct Motion {
                 p.tip += 0.61 * sin(9 * thanks)
             }
         }
-        if !reduced { gesture?(&p) }
+        if releaseAge < 1.45 {
+            let follow = ease((releaseAge - (amelia ? 0.29 : 0.11)) / 1.07)
+            p.sit = 1
+            p.yaw = releaseHeading + angleDifference(p.yaw, releaseHeading) * follow
+            p.turn *= follow
+        }
+        if !reduced && route?.airborne != true { gesture?(&p) }
+        if together && !reset && p.lie < 0.02 && pose.lie < 0.02 && p.nest == 0 && p.jump < 0.01 {
+            // Transfer weight onto the forepaws before lifting the haunches.
+            // Ease down more slowly than the push into a run.
+            let rate: Float = p.sit > pose.sit ? 3.8 : (p.run > 0.4 ? 10 : 6.3)
+            let weight = 1 - exp(-dt * (p.sit > pose.sit ? 10.7 : 16))
+            let cap = rate * dt / weight
+            p.sit = limit(p.sit, pose.sit - cap, pose.sit + cap)
+        }
         if let route, let u = route.pivot, !reduced {
             let first = window(u, 0, 0.57, 0.24)
             let second = window(u, 0.41, 1.0, 0.25)
@@ -638,7 +709,7 @@ struct Motion {
         } else {
             headingRate = 0
         }
-        pose.contact = .zero
+        pose.contact *= together ? 0 : exp(-dt * 6)
         if reduced {
             pose = Pose(yaw: side * 0.34, lid: p.lie > 0.91 ? 1 : 0, sit: 1 - p.lie, lie: p.lie)
             pose.toy = p.toy
@@ -646,10 +717,14 @@ struct Motion {
         } else if reset {
             pose = p
         } else {
-            pose.approach(p, dt: dt)
+            let blend = 0.29 + 0.71 * ease(releaseAge / 0.81)
+            pose.approach(p, dt: dt * blend)
         }
         pose.amelia = amelia
         plantFeet(displacement, dt: dt)
+        previousDepth = reset || reduced ? 0 : pose.clearance
+        pose.clearance = 0
+        plantTurningFeet(V(displacement.x, 0, 0), dt: dt)
         pose.bowInMouth = !reduced && p.bowInMouth
         if reset || reduced { dynamics = Dynamics() }
         if !reduced { dynamics.update(&pose, speed: groundSpeed, dt: dt) }

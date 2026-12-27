@@ -359,6 +359,11 @@ struct Preview {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
         let renderer = try Renderer()
+        if CommandLine.arguments.contains("--review") {
+            guard url.pathExtension == "mp4" else { throw ExportError.path }
+            try review(url, renderer)
+            return
+        }
         if CommandLine.arguments.contains("--kittens") {
             guard url.pathExtension == "mp4" else { throw ExportError.path }
             try kittens(url, renderer)
@@ -556,6 +561,116 @@ extension Preview {
                     w.advance(1 / 30)
                 }
             }
+        }
+        try movie.finish()
+    }
+
+    // Render the same two overlays used on the desktop, including their depth
+    // order. Keep the ground marks stationary so sliding is easy to see.
+    static func review(_ url: URL, _ renderer: Renderer) throws {
+        let fish = try FinRenderer(device: renderer.gpu)
+        let fps = 15
+        let movie = try Movie(url, 720, 320, fps)
+        let root = url.deletingPathExtension()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var index = 0
+        var chapters = ""
+        for (number, scene) in Routine.allCases.enumerated() {
+            var w = Rehearsal()
+            w.cats.automatic = false
+            w.cats.request(scene)
+            let start = index
+            var after = 0
+            var log = ""
+            for frame in 0..<5400 {
+                for _ in 0..<4 { w.advance(1 / 60) }
+                let m = w.cats.meeting
+                if m == nil { after += 1 }
+                let him = w.cat
+                let her = w.cats.herMotion
+                let gap = Float((her.feet.x - him.feet.x) / 40)
+                let t = m?.elapsed ?? -1
+                let wide = [.chase, .bow, .zoom, .hide].contains(scene)
+                let factor: CGFloat = wide ? 0.68 : scene.needsWindow || scene.needsFish ? 0.73 : 1.39
+                let cx = w.frame.midX + (wide ? 0 : 0.025 * w.frame.width)
+                let y: CGFloat = 36
+                func x(_ v: CGFloat) -> CGFloat { 360 + (v - cx) * factor }
+                func height(_ v: CGFloat) -> CGFloat { y + (v - w.floor.y) * factor }
+                func measure(_ cat: Motion) -> [Float] {
+                    let p = cat.pose
+                    let size: Float = p.amelia ? 0.923 : 1
+                    let joints = p.skeleton()
+                    let origin = V(Float(cat.feet.x / 40), Float(cat.feet.y / 40), 0)
+                    var values = [origin.x, origin.y, p.yaw, p.run, p.lie, p.sit]
+                    for part in [Part.head, .bib, .hip, .pawL, .pawR, .footL, .footR] {
+                        let pos = origin + size * point(joints[part.rawValue], .zero)
+                        values += [pos.x, pos.y, pos.z]
+                    }
+                    return values
+                }
+                let values = [t, m?.circles ?? 0] + measure(him) + measure(her)
+                log += values.map { String($0) }.joined(separator: " ") + "\n"
+                try autoreleasepool {
+                    let image = raster(720, 320) { c in
+                        c.setFillColor(CGColor(red: 0.19, green: 0.245, blue: 0.31, alpha: 1))
+                        c.fill(CGRect(x: 0, y: 0, width: 720, height: 320))
+                        c.setFillColor(CGColor(gray: 0.68, alpha: 0.58))
+                        for i in -16...16 {
+                            c.fill(CGRect(x: x(cx + CGFloat(i) * 40), y: y - 12, width: 1, height: 7))
+                        }
+                        if scene.needsWindow {
+                            c.fill(
+                                CGRect(
+                                    x: x(w.shelf.left) - 30, y: height(w.shelf.y) - 5,
+                                    width: (w.shelf.right - w.shelf.left) * factor + 60, height: 4))
+                        }
+                        func draw(_ cat: Motion, _ partner: CompanionDraw? = nil) {
+                            let u = factor * (cat.pose.amelia ? 0.923 : 1)
+                            let mid = partner == nil ? cat.feet.x : (him.feet.x + her.feet.x) / 2
+                            let shot = renderer.snapshot(
+                                cat.pose, width: 456, height: 252, panelWidth: 304, companion: partner)
+                            c.draw(
+                                shot,
+                                in: CGRect(
+                                    x: x(mid) - 152 * u, y: height(cat.feet.y) - 24 * u, width: 304 * u,
+                                    height: 168 * u))
+                        }
+                        if m?.shareCanvas == true && abs(gap) < 2.5 && abs(him.feet.y - her.feet.y) < 1 {
+                            draw(him, CompanionDraw(pose: her.pose, separation: gap))
+                        } else if m?.behind == true {
+                            draw(her)
+                            draw(him)
+                        } else {
+                            draw(him)
+                            draw(her)
+                        }
+                        if scene.needsFish {
+                            c.draw(
+                                fish.snapshot(w.fish.pose, width: 237, height: 192),
+                                in: CGRect(
+                                    x: x(w.fish.center.x) - 79 * factor, y: height(w.fish.center.y) - 63.8 * factor,
+                                    width: 158 * factor, height: 127.6 * factor))
+                        }
+                        let line = "\(number+1)   \(scene.title)"
+                        NSGraphicsContext.saveGraphicsState()
+                        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+                        (line as NSString).draw(
+                            at: CGPoint(x: 18, y: 283),
+                            withAttributes: [
+                                .font: NSFont.systemFont(ofSize: 19, weight: .medium),
+                                .foregroundColor: NSColor.white,
+                            ])
+                        NSGraphicsContext.restoreGraphicsState()
+                    }
+                    try movie.append(image, index: index)
+                    index += 1
+                }
+                if after >= fps * 2 { break }
+                if frame == 5399 { throw ExportError.encode }
+            }
+            try log.write(to: root.appendingPathComponent("\(number).txt"), atomically: true, encoding: .utf8)
+            chapters += "\(start) \(index) \(scene.rawValue)\n"
+            try chapters.write(to: root.appendingPathComponent("frames.txt"), atomically: true, encoding: .utf8)
         }
         try movie.finish()
     }

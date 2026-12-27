@@ -8,7 +8,7 @@ During a walk, each paw spends part of the stride supporting the body and the re
 
 Both kittens shorten the time each paw stays down as they accelerate. Work on [speed and coordination](https://pubmed.ncbi.nlm.nih.gov/24523521/) and [how kittens learn to walk](https://pubmed.ncbi.nlm.nih.gov/7589328/) informed the transitions. Amélia takes more steps to cover the same distance at walking speed because her body is smaller.
 
-[Motion.swift](../Sources/Caldas/Motion.swift) remembers the ground position of each supporting paw during straight travel. It compensates for changes in stride length until the paw lifts, the kitten turns or the correction reaches the joint’s limit. This follows the idea behind [Footskate Cleanup for Motion Capture Editing](https://graphics.cs.wisc.edu/Papers/2002/KSG02/). Tight turns use separate weight shifts and stepping poses.
+[Motion.swift](../Sources/Caldas/Motion.swift) remembers the ground position of each supporting paw during straight travel. It compensates for changes in stride length until the paw lifts, the kitten turns or the correction reaches the joint’s limit. This follows the idea behind [Footskate Cleanup for Motion Capture Editing](https://graphics.cs.wisc.edu/Papers/2002/KSG02/). During shared activities, the app also tracks each supporting paw across turns. When the kitten rotates too far to keep a paw planted, it lifts that paw and sets it down again.
 
 ## Watch the eyes and ears
 
@@ -20,6 +20,13 @@ Try **Together → Affection → Touch Noses**. One kitten can approach while th
 
 In **Groom Ears**, one kitten lowers its head before the other starts licking. They can pause and swap roles. [Van den Bos’s observations of grooming](https://gwern.net/doc/cat/psychology/1998-vandenbos.pdf) describe the preference for the head and neck. In **Wrestle**, one leads, both pause and the other can take a turn. [A study of 105 cat encounters](https://www.nature.com/articles/s41598-022-26121-1) associated reciprocal wrestling with play. The app’s tag game also gives the follower a turn leading.
 
+The kittens slow down and turn their shoulders before meeting. During a crossing, the app checks the distance between their heads, chests and hips. When two body parts get too close, it separates the kittens in depth. It allows closer contact under Caldas’s chin in **Cuddle Up**. The kittens can stay seated when an activity ends and turn back to the desktop at different times.
+
 ## Check a change
 
 Run `./check.sh` on a logged-in Mac to check foot placement, all shared activities and interruptions. The nose check samples a vertex from the finished face and compares the two nose tips during the greeting. Run `./render-check.sh` to check the drawing edges and `./preview.sh .build/Kittens.mp4 --kittens` to inspect selected scenes. These checks cover specific poses and conditions. Fur can still overlap and the app does not simulate every collision.
+
+
+To review the whole set, run `./preview.sh .build/Activities.mp4 --review`. The preview runs the simulation at 60 updates per second and records 15 frames per second. Each chapter starts from the same desktop setup and includes two seconds after the activity. The kittens can take different roles on different runs.
+
+In `.build/Activities/frames.txt`, each row gives the first frame, the frame after the last one and the activity name. Frame and file numbers start at zero. The numbered files record one row per video frame. Each row starts with time in the activity and the lap count, followed by Caldas’s measurements and then Amélia’s. For each kitten the first six values give the foot position on the desktop (x and y), heading in radians, running weight, lying weight and sitting weight. The remaining values give x, y and z for the head, chest, hips, front paws and hind paws, left before right. One position unit equals 40 points at the preview scale.

@@ -137,18 +137,21 @@ enum Routine: String, CaseIterable {
     }
     var distance: CGFloat {
         switch self {
-        case .nest: return 92
+        case .nest: return 48
         case .kiss: return 94
         case .bump: return 91
         case .bow: return 89
         case .wrestle: return 97
-        case .cheeks, .rub: return 60
-        case .bury, .chin, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap: return 55
-        case .curl: return 69
+        case .cheeks: return 60
+        case .rub: return 134
+        case .bury, .chin, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap: return 63
+        case .curl: return 77
         case .paws: return 92
-        case .moonlight: return 57
-        case .twine, .sulk: return 57
-        case .ears, .forehead, .tumble: return 82
+        case .moonlight: return 67
+        case .twine: return 69
+        case .sulk: return 79
+        case .ears, .forehead: return 82
+        case .tumble: return 95
         case .blink, .ignore, .startled, .ambush, .chase, .zoom, .hide: return 125
         case .tail: return 114
         default: return 87
@@ -169,6 +172,7 @@ struct Meeting {
     var pause: Float = 0
     var proximity: Float = 0
     var passing: Float = 0
+    var separation: Float = 8
     var response: Float = 0.46
     var followUp: Bool = true
     var delay: Float = 0
@@ -190,6 +194,7 @@ struct Invitations {
     var pointer: CGPoint = .zero
     var scale: CGFloat = 1
     var startled: Float = 0
+    var roaming = false
 
     func gesture(forHer: Bool, at feet: CGPoint) -> ((inout Pose) -> Void)? {
         guard let shared, !(forHer && shared.waitingAlone) else {
@@ -206,6 +211,19 @@ struct Invitations {
         let offset = target.map { V(Float(($0.x - feet.x) / scale), Float(($0.y - feet.y) / scale), 0) }
         return { pose in
             shared.express(&pose, her: forHer, offset: offset, alarm: startled)
+            let circling = shared.circles > 0 && shared.circles < 2
+            guard pose.airborne == 0, shared.passing < 0.25, !circling,
+                !shared.settled || (pose.run > 0.08 && shared.scene != .rub)
+            else { return }
+            // Turn the shoulders away from the line of approach before the
+            // muzzles meet. The neck can still turn toward the other kitten.
+            let inward = Float(shared.side) * (forHer ? -1 : 1)
+            let space = max(0, shared.separation - 1.18)
+            let angle = 0.025 + 1.48 * ease(space / 3.45)
+            let excess = max(0, pose.yaw * inward - angle)
+            pose.yaw -= excess * inward
+            pose.turn += inward * min(0.41, excess * 0.45)
+
         }
     }
 }
@@ -219,6 +237,7 @@ struct Company {
     var automatic = true
     private(set) var requested: Routine?
     private var previous: Double?
+    private var release: Float = 0
     private var remaining: Float = 5.4
     private var last: Routine?
     private var answer: Routine?
@@ -252,6 +271,7 @@ struct Company {
     }
 
     mutating func interrupt() {
+        if let m = meeting, m.settled { release = m.scene.sleep ? 1.05 : 0.52 }
         requested = nil
         meeting = nil
         answer = nil
@@ -279,7 +299,7 @@ struct Company {
         case .peace: answer = .nest
         default: break
         }
-        if answer != nil { remaining = 0.3 }
+        if answer != nil { remaining = Float.random(in: 1.28...2.14) }
     }
 
     private func favorite(_ options: [Routine], _ mind: Temperament) -> Routine {
@@ -375,6 +395,7 @@ struct Company {
         }
         previousFish = fish?.activity
         var invitations = Invitations(fish: fish?.center, pointer: pointer, scale: s, startled: alarm)
+        invitations.roaming = !unavailable
         if screen != frame || size != s {
             screen = frame
             size = s
@@ -391,6 +412,8 @@ struct Company {
         reunion -= dt
         nightRun -= dt
         remaining -= dt
+        release = max(0, release - dt)
+        if release > 0, requested != nil { return invitations }
         if let requested, !walk.inFlight, !herWalk.inFlight {
             let shelf = ledges.filter { $0.right - $0.left > 149 * s }.min {
                 abs($0.clamp(cat.feet.x) - cat.feet.x) < abs($1.clamp(cat.feet.x) - cat.feet.x)
@@ -447,6 +470,7 @@ struct Company {
         }
         guard var m = meeting else { return invitations }
         let scene = m.scene
+        m.separation = Float(gap / 40)
         m.proximity = ease(Float((218 - gap) / 143))
         if scene == .ignore && !m.requested {
             m.settled = true
@@ -482,6 +506,11 @@ struct Company {
         let mid = max(home.left + scene.distance * s / 2, min(home.right - scene.distance * s / 2, m.center))
         var c = mid - sign * s * scene.distance / 2
         var a = mid + sign * s * scene.distance / 2
+        // Land with space to absorb the jump, then walk in along the sill.
+        if scene.needsWindow && !m.settled {
+            if !walk.onWindow { c = mid - sign * 68 * s }
+            if !herWalk.onWindow { a = mid + sign * 68 * s }
+        }
         let readyC = abs(cat.feet.x - c) < 4 * s && abs(cat.feet.y - home.y) < 4 * s && !walk.inFlight
         let readyA =
             abs(herMotion.feet.x - a) < 4 * s && abs(herMotion.feet.y - home.y) < 4 * s && !herWalk.inFlight
@@ -489,9 +518,9 @@ struct Company {
         var herPace: CGFloat = scene.play ? 157 : 93
         var hisShelf = home
         let ordered = (herMotion.feet.x - cat.feet.x) * sign
-        let passBy = !m.settled && ordered < 0 && !m.waitingAlone && scene != .moonlight
-        let passGoal = passBy ? ease(Float((169 - gap) / 96)) : 0
-        m.passing += (passGoal - m.passing) * (1 - exp(-dt * (passBy ? 12 : 4)))
+        let passBy = !m.settled && ordered < 0 && !m.waitingAlone && m.circles == 0
+        let passGoal = passBy ? ease(Float((232 - gap) / 80)) : 0
+        m.passing += (passGoal - m.passing) * (1 - exp(-dt * (passBy ? 12 : 2.9)))
         if m.waitingAlone {
             if readyC {
                 m.delay = max(0, m.delay - dt)
@@ -507,14 +536,15 @@ struct Company {
                 if readyC && (readyA || m.circles > 0) {
                     m.circles = min(2, m.circles + dt / 5.8)
                     let angle = CGFloat(m.circles) * 2 * CGFloat.pi
-                    a = c + sign * s * scene.distance * cos(angle)
+                    let radius = scene.distance + 40 * min(1, abs(sin(angle / 4)) * 3)
+                    a = c + sign * s * radius * cos(angle)
                     m.behind = sin(angle) > 0
-                    herPace = 94
+                    herPace = 137
                 }
             }
             if readyC && readyA && (scene != .moonlight || m.circles >= 2) {
                 m.pause += dt
-                m.settled = m.pause >= 0.23
+                m.settled = m.pause >= 0.44
             }
             if scene != .moonlight && !scene.needsWindow && !m.waitingAlone {
                 if m.waiting < m.response && !passBy {
@@ -525,15 +555,11 @@ struct Company {
                 herPace *= 1 - 0.63 * slow
             }
             if scene == .ambush && !readyA { hisShelf = ground }
-            if scene == .steal && !readyA { c = cat.feet.x }
+
         } else {
             m.elapsed += dt
             let t = CGFloat(m.elapsed)
             switch scene {
-            case .nest:
-                // They take the final small steps as they lower their heads.
-                c += 22 * s * CGFloat(window(m.elapsed, 0.71, scene.duration - 0.46, 1.58))
-                a -= 22 * s * CGFloat(window(m.elapsed, 0.05, scene.duration - 0.14, 1.37))
             case .bow, .chase, .zoom, .hide:
                 // The leader commits first. The follower keys off the leader's
                 // actual position and stops short, then leads the return trip.
@@ -565,6 +591,8 @@ struct Company {
                     // Rendezvous near the leader instead of racing back to a mark.
                     if !m.arriving {
                         m.center = home.clamp((cat.feet.x + herMotion.feet.x) / 2)
+                        c = cat.feet.x
+                        a = herMotion.feet.x
                         m.arriving = true
                     }
                     pace = 132
@@ -572,20 +600,25 @@ struct Company {
                     if t > 8.31 && (!readyC || !readyA) && m.waiting < 28 { m.elapsed -= dt }
                 }
             case .rub:
-                let pass = CGFloat(ease((m.elapsed - 1) / 3.25))
-                c += sign * 114 * s * pass
-                a -= sign * 114 * s * pass
-                pace = 65
-                herPace = 67
+                let pass = CGFloat(ease((m.elapsed - 0.45) / 4.54))
+                c += sign * 143 * s * pass
+                a -= sign * 143 * s * pass
+                pace = 61
+                herPace = 64
             case .cursor, .compete:
+                // Keep both sets of feet planted for a swat. Only pursue the
+                // pointer if it leaves reach and there is room for both cats.
                 if frame.contains(pointer) && abs(pointer.y - ground.y) < 160 * s {
-                    let turn = sin(t * 2.75)
-                    c = pointer.x - sign * s * (38 + 18 * turn)
-                    a = pointer.x + sign * s * (38 - 18 * turn)
+                    let margin = scene.distance * s / 2
+                    let goal = max(home.left + margin, min(home.right - margin, pointer.x))
+                    if abs(goal - mid) > 53 * s { m.center = goal }
                 }
             case .steal:
-                a = mid
-                c = mid - sign * 84 * s
+                let spot = home.clamp(mid - sign * 84 * s) + sign * 84 * s
+                c += (spot - sign * 84 * s - c) * CGFloat(ease(m.elapsed / 1.27))
+                a += (spot - a) * CGFloat(ease((m.elapsed - 0.82) / 1.45))
+                pace = 57
+                herPace = 54
             default: break
             }
         }
@@ -597,12 +630,19 @@ struct Company {
             interrupt()
             return invitations
         }
+        // Brake before the last steps, including a return from a sprint.
+        if !passBy && m.circles == 0 && (!m.settled || m.arriving) {
+            let closing = CGFloat(ease((m.separation - 1.2) / 3.8))
+            if (c - cat.feet.x) * sign > 0 { pace = min(pace, 29 + 100 * closing) }
+            if (a - herMotion.feet.x) * sign < 0 { herPace = min(herPace, 28 + 93 * closing) }
+        }
         meeting = m
         invitations.shared = m
-        invitations.his = MeetingPoint(ledge: hisShelf, x: c, speed: pace, facing: Float(sign))
+        let face = Float(sign) * (scene == .rub && m.elapsed > 3 ? -1 : 1)
+        invitations.his = MeetingPoint(ledge: hisShelf, x: c, speed: pace, facing: face)
         if !m.waitingAlone {
             invitations.hers = MeetingPoint(
-                ledge: home, x: a, speed: herPace, facing: -Float(sign), circling: m.circles > 0)
+                ledge: home, x: a, speed: herPace, facing: -face, circling: m.circles > 0 && m.circles < 2)
         }
         return invitations
     }
@@ -662,7 +702,8 @@ extension Meeting {
             p.pupil = 0.41
         }
         if scene == .moonlight && !her && arriving {
-            nap(1)
+            nap(ease((scene.duration - t) / 1.85))
+            p.lid = 1
             p.yaw = 0.407 * d
             p.embrace = d * ease((t - 3.6) / 3)
             return
@@ -677,14 +718,17 @@ extension Meeting {
                 p.pitch += proximity * (her ? -0.092 : 0.055)
                 p.tip += 0.41 * sin(p.t * 5.1) * proximity
             }
-            if scene == .moonlight && her && circles > 0 {
+            if scene == .moonlight && her && circles > 0 && circles < 2 {
                 let arc = 2 * Float.pi * circles
                 p.greeting = -1
-                p.shift.z -= 0.43 * sin(arc)
-                p.yaw = atan2(d * sin(arc), cos(arc))
+                p.shift.z -= 1.89 * sin(arc)
+                let tangent = atan2(d * 1.33 * sin(arc), -cos(arc))
+                let enter = ease(circles / 0.15)
+                let leave = ease((circles - 1.79) / 0.21)
+                p.yaw = tangent + angleDifference(d * 0.34, tangent) * (1 - enter + leave)
                 // Even at the side of the circle she is walking in depth.
-                p.run = 0.295
-                p.phase = arc * 3.5
+                p.run = 0.295 * (1 - ease((circles - 1.95) / 0.05))
+                p.phase = arc * 5.5
                 p.strideLength = 1.39
                 p.tilt = 0.11 * sin(arc)
                 p.turn = 0.19 * d
@@ -694,7 +738,7 @@ extension Meeting {
                 p.tip = sin(9 * p.t)
             } else if p.run < 0.1 {
                 let watch = ease(waiting / (first ? 0.42 : response))
-                p.sit = ease(waiting / 0.6)
+                p.sit = 1
                 let close = scene.distance < 75 ? Float(0.36) : 0.78
                 p.yaw += (d * close - p.yaw) * watch
                 p.turn = 0.39 * d * watch
@@ -709,12 +753,18 @@ extension Meeting {
             }
             return
         }
-        if p.run > 0.14 && scene != .cursor && scene != .compete && scene != .nest {
+        if p.run > 0.08 && scene != .rub {
             if scene == .hide { p.duck += 0.38 }
-            if scene == .rub {
-                p.bend = -d * 0.43
-                p.shift.z = (her ? 0.51 : -0.51) * window(t, 0.35, 4.51, 0.57)
-            }
+            return
+        }
+        if scene == .rub {
+            let pass = window(t, 0, 5.48, 0.98)
+            p.sit = 1 - pass
+            p.yaw = d * (0.36 + 1.13 * pass)
+            p.turn = -d * 0.28 * window(t, 1.35, 3.23, 0.68)
+            p.bend = -d * 0.24 * pass
+            p.shift.z = (her ? 0.65 : -0.65) * window(t, 0, 5.41, 1.11)
+            p.lid = max(p.lid, window(t, 2.14, 2.87, 0.29))
             return
         }
         p.sit = 1
@@ -727,27 +777,22 @@ extension Meeting {
         p.flick += 0.117 * window(start, 1.81, 2.13, 0.1)
         switch scene {
         case .nest:
-            let settle = ease((t - (her ? 0.12 : 0.87)) / 1.94) * ease((scene.duration - t) / 2.1)
+            let settle =
+                ease((t - (her ? 0.12 : 0.87)) / 1.94) * ease((scene.duration - t - (her ? 0 : 0.77)) / 1.84)
             nap(settle)
             p.nest = settle
-            // They shuffle on folded legs rather than rising into a full
-            // walking stance underneath each other's chins.
-            let shuffle = p.moving * (1 - settle)
-            p.run = 0
-            let step = 0.12 * sin(p.phase)
-            p.left += V(0, max(0, step), 0.15 * cos(p.phase)) * shuffle
-            p.rightPaw += V(0, max(0, -step), -0.15 * cos(p.phase)) * shuffle
             p.poise = her ? 0.69 : 0.97
-            p.shift.z = (her ? 0.29 : -0.17) * window(t, 0.19, 2.62, 0.89)
-            p.yaw = her ? -0.72 - settle * 0.45 : 0.88 + settle * 0.36
+            p.shift.z = (her ? 0.25 : -0.14) * window(t, 0.09, 3.2, 0.92)
+            p.yaw = her ? -0.06 - settle * 1.11 : 0.08 + settle * 1.16
             p.turn = her ? 0.979 * settle : -0.81 * settle
             p.pitch = her ? -0.156 : -0.195
             p.tilt = (her ? 0.23 : 0.32) * settle
             p.ear = 0.14 * settle
             p.lid = max(p.lid, ease((t - 0.54) / 1.73) * ease((scene.duration - t) / 1.18))
-        case .kiss, .bump, .cheeks, .rub:
+        case .rub: break
+        case .kiss, .bump, .cheeks:
             let bump = scene == .bump
-            let brush = scene == .cheeks || scene == .rub
+            let brush = scene == .cheeks
             let touch = window(start, 0.11, 3.16, 0.81)
             let sniff = window(t, 0.57, 1.95, 0.41) * sin(14.1 * start)
             let glide = ease((start - 0.82) / 1.29)
@@ -761,15 +806,16 @@ extension Meeting {
             p.neckReach = (brush ? 0.17 : 0.39) * touch + 0.047 * sniff
             if brush { p.shift.z = (first ? 1 : -1) * (0.26 * glide - 0.12) * touch }
             p.ear = 0.16 * touch
-            if scene == .rub { p.shift.z = (her ? 0.51 : -0.51) * window(t, 0.35, 4.51, 0.57) }
+
         case .ears, .forehead,
             .tumble where t < 4.6:
             // The recipient ducks before the first stroke. Leave a gap
             // between bouts so a response does not snap both necks around.
             let phase = first ? t : t - 3.03
             let other = first ? t - 3.03 : t
-            let give = window(phase, 0.13, 2.78, 0.51) * (first || followUp ? 1 : 0)
-            let accept = window(other, 0, 2.94, 0.51) * (!first || followUp ? 1 : 0)
+            let end: Float = scene == .tumble && t >= 3.03 ? 1.52 : 2.78
+            let give = window(phase, 0.13, end, 0.51) * (first || followUp ? 1 : 0)
+            let accept = window(other, 0, end + 0.09, 0.51) * (!first || followUp ? 1 : 0)
             let ear = scene == .ears
             p.yaw = d * (0.61 + 0.39 * give - 0.36 * accept)
             p.turn = d * (0.26 + 0.071 * give - 0.36 * accept)
@@ -813,18 +859,19 @@ extension Meeting {
             }
             if scene == .kick && !first { sleep *= 1 - ease((t - 7.56) / 0.54) }
             nap(sleep)
-            p.yaw = d * (scene == .paws ? 1.042 : 0.39)
+            p.yaw = d * (scene == .paws ? 1.042 : 0.29)
             if scene == .curl {
                 p.yaw = Float(side) * 1.13
                 p.roll = 0.41 * d * sleep
                 p.turn = -d * 0.55
             }
             if scene == .chin || scene == .pillow || scene == .tuck || scene == .bury {
-                let top = scene == .chin ? first : scene != .pillow ? !her : her
+                let top = scene == .chin ? first : !her
                 p.poise = top ? 0.84 : 0.29
+                p.yaw += (top ? 0.25 : 0.12) * d * sleep
                 if top {
-                    p.lie -= 0.24 * sleep
-                    p.sit += 0.24 * sleep
+                    p.lie -= 0.35 * sleep
+                    p.sit += 0.35 * sleep
                 }
                 p.tilt = d * (top ? 0.36 : -0.32) * sleep
                 p.turn = d * (top ? 0.35 : 0.63) * sleep
@@ -907,7 +954,7 @@ extension Meeting {
         case .cursor, .compete, .watch, .guardFish, .startled:
             if let offset { look(offset) }
             if scene == .cursor || scene == .compete {
-                let attack = max(0, sin(2.75 * t) * (her ? 1 : -1))
+                let attack = max(0, sin(2.75 * t) * (her ? 1 : -1)) * ease((scene.duration - t) / 0.45)
                 pat(0.74, 0.49, attack)
                 p.jump = attack * (scene == .cursor ? 0.52 : 0.11)
             }
@@ -920,7 +967,7 @@ extension Meeting {
             }
             if scene == .startled { p.jump = 0.61 * window(t, 0.15, 0.88, 0.34) }
         case .steal, .jealous, .slap, .peace:
-            if scene == .steal && her { nap(ease(t / 1.85)) }
+            if scene == .steal && her { nap(window(t, 2.52, scene.duration, 1.48)) }
             if scene == .jealous && first {
                 p.ear += 0.31
                 p.tilt = 0.25 * d
@@ -969,17 +1016,60 @@ extension Meeting {
 // space as the shared Metal camera. Corrections expire on the next update.
 extension Invitations {
     func resolve(_ him: inout Motion, _ her: inout Motion) {
-        guard let m = shared, !m.waitingAlone, m.scene != .nest,
-            abs(him.feet.y - her.feet.y) < 2 * scale
-        else { return }
+        guard shared != nil || roaming else { return }
         let x = Float((her.feet.x - him.feet.x) / (40 * scale))
-        guard abs(x) < 3.4 else { return }
+        let y = Float((her.feet.y - him.feet.y) / (40 * scale))
+        guard abs(x) < 3.6 && abs(y) < 2.9 else { return }
         let a = him.pose
         let b = her.pose
         let size: Float = 0.923
-        let origin = V(x, 0, 0)
-        let ha = a.skeleton()[Part.head.rawValue]
-        let hb = b.skeleton()[Part.head.rawValue]
+        let origin = V(x, y, 0)
+        let left = a.skeleton()
+        let right = b.skeleton()
+        let ha = left[Part.head.rawValue]
+        let hb = right[Part.head.rawValue]
+
+        // Keep the skull, chest and pelvis in separate lanes on a crossing.
+        // The outer coats can touch. The center of a head cannot enter a ribcage.
+        defer {
+            let nest = min(a.nest, b.nest)
+            let parts = [Part.head, .bib, .hip]
+            var front: Float = 0
+            var back: Float = 0
+            var overlap = false
+            for i in parts {
+                let u = point(left[i.rawValue], .zero) + (i == .head ? him.pose.contact - a.contact : .zero)
+                for j in parts {
+                    let v = point(right[j.rawValue], .zero) + (j == .head ? her.pose.contact - b.contact : .zero)
+                    let gap = origin + size * v - u
+                    let radius: Float
+                    if i == .head && j == .head {
+                        radius = 0.98 - 0.092 * nest
+                    } else if i == .head || j == .head {
+                        radius = 0.86 - 0.15 * nest
+                    } else {
+                        radius = 0.91
+                    }
+                    let span = radius * radius - gap.x * gap.x - gap.y * gap.y
+                    if span <= 0 { continue }
+                    let required = sqrt(span)
+                    front = max(front, required - gap.z)
+                    back = min(back, -required - gap.z)
+                    overlap = overlap || abs(gap.z) < required
+                }
+            }
+            if overlap {
+                // Keep the same kitten in front throughout a crossing.
+                let previous = size * her.previousDepth - him.previousDepth
+                let depth =
+                    abs(previous) > 0.045
+                    ? (previous > 0 ? front : back)
+                    : (front <= -back ? front : back)
+                him.setClearance(-0.48 * depth)
+                her.setClearance(0.52 * depth / size)
+            }
+        }
+        guard let m = shared, !m.waitingAlone, m.scene != .nest, abs(y) < 0.05 else { return }
         let axis = V(Float(m.side), 0, 0)
         let delta = origin + size * point(hb, .zero) - point(ha, .zero)
         let t = m.elapsed
@@ -1012,7 +1102,8 @@ extension Invitations {
                 let lip = V(0, -0.314, 0.764)
                 let error = origin + size * point(hb, giver ? brow : lip) - point(ha, giver ? lip : brow)
                 let phase = t < 2.94 ? t : t - 3.03
-                let w = window(phase, 0.28, 2.68, 0.38) * (m.followUp || t < 2.94 ? 1 : 0)
+                let end: Float = m.scene == .tumble && t >= 3.03 ? 1.5 : 2.68
+                let w = window(phase, 0.28, end, 0.38) * (m.followUp || t < 2.94 ? 1 : 0)
                 adjust = error * w * (0.62 + 0.38 * lick)
                 share = giver ? 0.69 : 0.31
             default: break

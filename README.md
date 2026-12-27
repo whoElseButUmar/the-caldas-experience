@@ -165,6 +165,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 | `./benchmark.sh` | Measures Caldas’s GPU time at 1216 × 672 after a warmup. It excludes CPU work and desktop compositing. |
 | `./preview.sh` | Renders a silent 32-second movie and a slow-motion gait study in `.build`. The studio background appears only in the preview. |
 | `./preview.sh .build/Couple.mp4 --kittens` | Renders a short selection of shared routines and two stills. The movie skips the wait before Amélia joins Caldas. |
+| `./preview.sh .build/Activities.mp4 --review` | Films all 39 shared activities from approach through exit. The chapter list and joint positions go in `.build/Activities/`. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
 
 ## Resource use
