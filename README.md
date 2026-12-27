@@ -30,7 +30,11 @@ Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fi
 
 Left alone, Finnegan cruises, hovers, takes breaks and visits Caldas. He can investigate a toy or a wet paw, startle at a sneeze or settle near the sleeping kitten. Each pet chooses what to do next based on movement, distance and what the other pet is doing.
 
-Finnegan swims across the same desktop as Caldas. There’s no tank window. Both pets let clicks through. Choose **Hide Finnegan** in the cat menu to keep just Caldas. Choose **Show Finnegan** to bring him back. The app remembers your choice. **Cat Size** scales both pets. Reduce Motion holds Finnegan still and disables his swimming commands.
+Finnegan swims across the same desktop as Caldas. There’s no tank window. Both pets let clicks through.
+
+Choose **Hide Caldas** in the cat menu to let Finnegan swim on his own. He still explores, rests and swims to the surface. Choose **Show Caldas** to bring the kitten back. To keep just Caldas, choose **Hide Finnegan**. The app remembers which pet you chose after you quit.
+
+**Cat Size** scales both pets. The menu calls it **Fish Size** when Finnegan swims alone. Reduce Motion holds Finnegan still and disables his swimming commands.
 
 ## Let Caldas explore
 
@@ -150,6 +154,6 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 | Medium | 1,138,965 | 18,304 |
 | Large | 1,301,670 | 27,840 |
 
-The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. Turning Finnegan off releases his panel and renderer. Hiding both pets stops the timer and removes the scroll monitor. Display sleep pauses both pets.
+The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. Hiding either pet individually releases that pet’s panel and renderer. When Finnegan swims alone, the app also stops checking for windows to jump onto and listening for scroll events. Hiding both pets stops the timer and removes the scroll monitor. Display sleep pauses both pets.
 
 If performance drops, try **Cat Size → Tiny** or hide Caldas from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.

@@ -3,7 +3,6 @@ import AppKit
 final class CompanionView: NSView {
     private let canvas = CAMetalLayer()
     private var renderer: Renderer?
-    var device: MTLDevice? { renderer?.gpu }
 
     func prepare() throws {
         let engine = try Renderer()
@@ -41,11 +40,11 @@ final class CompanionView: NSView {
 @main
 @MainActor
 final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let companion = CompanionView(frame: NSRect(x: 0, y: 0, width: 304, height: 168))
-    private lazy var panel = CompanionPanel(view: companion)
+    private var catPanel: CompanionPanel?
+    private var showCat: Bool { catPanel != nil }
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let visibility = NSMenuItem(title: "Hide Caldas", action: #selector(toggle), keyEquivalent: "")
     private let sizes = NSMenu()
+    private let catOnlyTag = 100
     private let scales: [CGFloat] = [0.625, 1, 1.5, 2]
     private var selection = 1
     private var hidden = false
@@ -71,8 +70,18 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastSwim: Double = 0
     private var showFish = !UserDefaults.standard.bool(forKey: "hideFinnegan")
 
+    private func prepareCat() throws {
+        let view = CompanionView(frame: NSRect(x: 0, y: 0, width: 304, height: 168))
+        try view.prepare()
+        catPanel = CompanionPanel(view: view)
+    }
+
     private func prepareFish() {
-        guard showFish, fishPanel == nil, let gpu = companion.device else { return }
+        guard showFish, fishPanel == nil else { return }
+        guard let gpu = MTLCreateSystemDefaultDevice() else {
+            showFish = false
+            return
+        }
         do {
             let view = try FishView(gpu)
             fishView = view
@@ -98,12 +107,16 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             selection = saved
         }
         screens = NSScreen.screens
-        do { try companion.prepare() } catch {
-            NSAlert(error: error).runModal()
-            NSApp.terminate(nil)
-            return
-        }
         prepareFish()
+        if !showFish || !UserDefaults.standard.bool(forKey: "hideCaldas") {
+            do { try prepareCat() } catch {
+                NSAlert(error: error).runModal()
+                if !showFish {
+                    NSApp.terminate(nil)
+                    return
+                }
+            }
+        }
         installMenu()
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(
@@ -159,10 +172,10 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         motion = Motion()
         wander = Wander()
         nextScan = 0
-        desktop.restart()
+        if showCat { desktop.restart() }
         lastPaint = 0
         tick()
-        panel.orderFrontRegardless()
+        catPanel?.orderFrontRegardless()
     }
 
     private func monitorScroll() {
@@ -170,9 +183,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSEvent.removeMonitor(scrollMonitor)
             self.scrollMonitor = nil
         }
-        guard follows && !hidden && !sleeping else { return }
+        guard showCat && follows && !hidden && !sleeping else { return }
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, !self.hidden else { return }
+            guard let self, self.showCat, !self.hidden else { return }
             self.motion.scroll(Float(event.scrollingDeltaY))
         }
     }
@@ -187,7 +200,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         desktop.pause(true)
         sounds.stop()
         fishPanel?.orderOut(nil)
-        panel.orderOut(nil)
+        catPanel?.orderOut(nil)
     }
 
     private func setRate(_ hz: CGFloat) {
@@ -223,7 +236,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.scanningWindows = false
-                guard !self.follows, !self.hidden, !self.reduced,
+                guard self.showCat, !self.follows, !self.hidden, !self.reduced,
                     self.habitat?.visibleFrame == frame, self.scales[self.selection] == scale
                 else { return }
                 self.ledges = result
@@ -234,7 +247,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
         let pt = NSEvent.mouseLocation
-        if follows || !screens.contains(where: { $0 == habitat }) {
+        if (showCat && follows) || !screens.contains(where: { $0 == habitat }) {
             habitat = display(at: pt)
             ledges = []
             nextScan = 0
@@ -244,6 +257,14 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let s = scales[selection]
+        let process = ProcessInfo.processInfo
+        let conserve =
+            process.isLowPowerModeEnabled
+            || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        guard let panel = catPanel, let companion = panel.contentView as? CompanionView else {
+            swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
+            return
+        }
         let down = NSEvent.pressedMouseButtons & 1 != 0 && !menuOpen
         let hold = NSEvent.modifierFlags.contains(.option)
         let cleaned = desktop.update(
@@ -280,33 +301,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             || motion.action != nil
             || motion.antic != nil || motion.state == .stretching
             || motion.state == .yawning || motion.state == .washing || motion.state == .pouncing
-        let process = ProcessInfo.processInfo
-        let conserve =
-            process.isLowPowerModeEnabled
-            || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         let activeRate: CGFloat = fast ? (conserve ? 30 : 60) : (conserve ? 15 : 30)
         setRate(activeRate)
-        if showFish, let fishPanel, let fishView {
-            let oldCenter = fish.center
-            motion.encounter = fish.step(
-                now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: motion, reduced: reduced)
-            let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
-            if !menuOpen
-                && (lastSwim == 0
-                    || (reduced
-                        ? oldCenter != fish.center || fishPanel.frame.width != 158 * s
-                        : now - lastSwim >= 0.84 / fps))
-            {
-                let box = NSRect(
-                    x: fish.center.x - 79 * s, y: fish.center.y - 63.8 * s, width: 158 * s, height: 127.6 * s)
-                if fishPanel.frame != box { fishPanel.setFrame(box, display: false) }
-                fishView.render(fish.pose)
-                if !fishPanel.isVisible { fishPanel.orderFrontRegardless() }
-                lastSwim = now
-            }
-            let opacity: CGFloat = menuOpen ? 0 : 1
-            if fishPanel.alphaValue != opacity { fishPanel.alphaValue = opacity }
-        }
+        swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
         let density = screen.backingScaleFactor
         func pixel(_ point: CGFloat) -> CGFloat { round(point * density) / density }
         let rect = NSRect(
@@ -324,6 +321,32 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let alpha: CGFloat = menuOpen ? 0 : (motion.state == .dragging ? 0.53 : 1)
         if panel.alphaValue != alpha { panel.alphaValue = alpha }
+    }
+
+    private func swim(now: Double, screen: NSScreen, pointer pt: CGPoint, scale s: CGFloat, conserve: Bool) {
+        if showFish, let fishPanel, let fishView {
+            let oldCenter = fish.center
+            motion.encounter = fish.step(
+                now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: showCat ? motion : nil,
+                reduced: reduced)
+            let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
+            if !showCat { setRate(reduced ? 2 : CGFloat(fps)) }
+            if !menuOpen
+                && (lastSwim == 0
+                    || (reduced
+                        ? oldCenter != fish.center || fishPanel.frame.width != 158 * s
+                        : now - lastSwim >= 0.84 / fps))
+            {
+                let box = NSRect(
+                    x: fish.center.x - 79 * s, y: fish.center.y - 63.8 * s, width: 158 * s, height: 127.6 * s)
+                if fishPanel.frame != box { fishPanel.setFrame(box, display: false) }
+                fishView.render(fish.pose)
+                if !fishPanel.isVisible { fishPanel.orderFrontRegardless() }
+                lastSwim = now
+            }
+            let opacity: CGFloat = menuOpen ? 0 : 1
+            if fishPanel.alphaValue != opacity { fishPanel.alphaValue = opacity }
+        }
     }
 
     @objc private func performTrick(_ item: NSMenuItem) {
@@ -449,11 +472,49 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private var catVisibilityTitle: String {
+        showCat ? "Hide Caldas" : "Show Caldas"
+    }
+
+    @objc private func toggleCaldas() {
+        guard showFish else {
+            toggle()
+            return
+        }
+        if showCat {
+            catPanel?.orderOut(nil)
+            catPanel = nil
+            sounds.stop()
+            desktop.pause(true)
+        } else {
+            do { try prepareCat() } catch {
+                NSAlert(error: error).runModal()
+                return
+            }
+            desktop.restart()
+        }
+        motion = Motion()
+        wander = Wander()
+        ledges = []
+        nextScan = 0
+        lastPaint = 0
+        monitorScroll()
+        UserDefaults.standard.set(!showCat, forKey: "hideCaldas")
+        if !hidden && !sleeping {
+            tick()
+            catPanel?.orderFrontRegardless()
+        }
+    }
+
     private var fishVisibilityTitle: String {
         showFish ? "Hide Finnegan" : "Show Finnegan"
     }
 
     @objc private func toggleFinnegan() {
+        guard showCat else {
+            toggle()
+            return
+        }
         if showFish {
             showFish = false
             fishPanel?.orderOut(nil)
@@ -507,11 +568,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
-        visibility.target = self
-        menu.addItem(visibility)
+        menu.addItem(withTitle: "Hide Both Pets", action: #selector(toggle), keyEquivalent: "").target = self
+        menu.addItem(withTitle: catVisibilityTitle, action: #selector(toggleCaldas), keyEquivalent: "").target =
+            self
         menu.addItem(withTitle: fishVisibilityTitle, action: #selector(toggleFinnegan), keyEquivalent: "").target =
             self
         let sizeItem = menu.addItem(withTitle: "Cat Size", action: nil, keyEquivalent: "")
+        sizeItem.identifier = NSUserInterfaceItemIdentifier("size")
         sizeItem.submenu = sizes
         for (i, title) in ["Tiny", "Small", "Medium", "Large"].enumerated() {
             let item = sizes.addItem(withTitle: title, action: #selector(resize(_:)), keyEquivalent: "")
@@ -520,6 +583,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = (selection == i ? .on : .off)
         }
         addFinnegan(menu)
+        let catStart = menu.numberOfItems
         addMovement(menu)
         addPlayMenu(menu)
         addAntics(menu)
@@ -531,6 +595,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Hold ⌥ to pet Caldas or clean up", action: nil, keyEquivalent: "").isEnabled =
             false
+        for item in menu.items.dropFirst(catStart) { item.tag = catOnlyTag }
         menu.addItem(.separator())
         menu.addItem(
             withTitle: "Quit The Caldas Experience", action: #selector(NSApplication.terminate(_:)),
@@ -549,17 +614,31 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menuOpen = true
         desktop.pause(true)
+        if let all = menu.items.first(where: { $0.action == #selector(toggle) }) {
+            all.isHidden = !hidden && !(showCat && showFish)
+            all.title =
+                showCat && showFish
+                ? (hidden ? "Show Both Pets" : "Hide Both Pets")
+                : (showCat ? "Show Caldas" : "Show Finnegan")
+        }
+        if let command = menu.items.first(where: { $0.action == #selector(toggleCaldas) }) {
+            command.title = catVisibilityTitle
+            command.isHidden = hidden
+        }
         if let command = menu.items.first(where: { $0.action == #selector(toggleFinnegan) }) {
             command.title = fishVisibilityTitle
             command.isHidden = hidden
         }
         if let fishMenu = menu.item(withTitle: "Finnegan") {
             fishMenu.isHidden = !showFish
-            for item in fishMenu.submenu?.items ?? [] { item.isEnabled = !reduced }
+            for item in fishMenu.submenu?.items ?? [] {
+                let choice = FishChoice.allCases[item.tag]
+                item.isHidden = !showCat && (choice == .visit || choice == .circle)
+                item.isEnabled = !reduced
+            }
         }
-        visibility.title =
-            hidden ? (showFish ? "Show Both Pets" : "Show Caldas") : (showFish ? "Hide Both Pets" : "Hide Caldas")
-        if let modes = menu.item(withTitle: "Movement")?.submenu {
+        for item in menu.items where item.tag == catOnlyTag { item.isHidden = !showCat }
+        if showCat, let modes = menu.item(withTitle: "Movement")?.submenu {
             modes.item(withTitle: Movement.roam.rawValue)?.state = follows ? .off : .on
             modes.item(withTitle: Movement.follow.rawValue)?.state = follows ? .on : .off
             modes.item(withTitle: Movement.walk.rawValue)?.isEnabled = !reduced
@@ -572,15 +651,16 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             jump?.isEnabled = available
         }
         menu.item(withTitle: "Clean Up Everything")?.isEnabled = desktop.hasMarks
-        menu.item(at: 0)?.title = visibility.title
         menu.item(withTitle: "Cat Sounds")?.state = sounds.enabled ? .on : .off
-        for item in menu.item(withTitle: "Cat Size")?.submenu?.items ?? [] {
+        let sizeItem = menu.items.first { $0.identifier?.rawValue == "size" }
+        sizeItem?.title = showCat ? "Cat Size" : "Fish Size"
+        for item in sizeItem?.submenu?.items ?? [] {
             item.state = item.tag == selection ? .on : .off
         }
     }
     func menuDidClose(_ menu: NSMenu) {
         menuOpen = false
-        desktop.pause(hidden || sleeping)
+        desktop.pause(!showCat || hidden || sleeping)
         lastSwim = 0
         lastPaint = 0
     }
@@ -597,7 +677,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggle() {
         hidden.toggle()
-        visibility.title = hidden ? "Show Caldas" : "Hide Caldas"
         if hidden { stop() } else { start() }
     }
 }
