@@ -66,13 +66,15 @@ Caldas starts in **Movement → Explore Freely**. He walks along the Dock, stalk
 - Give him room above a window by dragging it down a little. He skips covered ledges and jumps down if you close the window. Smaller sizes fit in tighter spaces.
 - Choose **Movement → Jump onto a Window**, **Walk Along the Dock** or **Nap by the Dock** to see one now. These commands also switch him to free roaming. If the Dock is hidden or on the side, he uses the bottom edge of the usable desktop.
 - Caldas stays on one display while you work on another. Open his menu on the other display and choose **Explore Freely** to bring him there.
-- Hold Option near him to pet him. To bring back the original pointer gestures, choose **Movement → Follow Pointer**. Caldas remembers your choice.
+- Hold Option near a kitten to pet them.
+- Under **Movement**, turn on **Amélia Follows Pointer**, **Caldas Follows Pointer**, or both. Each checkmark works independently. When both follow, they leave room for each other at the screen edges. The app remembers your choices.
+- Choose **Explore Freely** to stop both kittens following the pointer. Starting a shared activity also turns off both checkmarks.
 
 Reduce Motion keeps him in place in free roam and turns off automatic jumps.
 
 ## Try these gestures
 
-The table describes **Follow Pointer** mode. In free roam you can still pet Caldas, turn him with Option and Shift, or play with him from the menu.
+These gestures work while a kitten follows your pointer. In free roam you can still pet Caldas, turn him with Option and Shift, or play with him from the menu.
 
 | What you do | What Caldas does |
 | --- | --- |

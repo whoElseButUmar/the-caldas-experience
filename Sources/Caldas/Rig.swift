@@ -275,7 +275,7 @@ struct Pose {
         var shoulders = V(shoulderSwing, chestY - 0.062 * bound + chestBob - load, chestZ + 0.074 * neckReach)
         func local(_ world: V) -> V { point(rotation(-yaw, up), world) }
         if nest > 0 {
-            let chest = amelia ? V(-0.045, 0.59, 0.39) : V(0.195, 0.802, 0.20)
+            let chest = amelia ? V(-0.10, 0.57, 0.37) : V(0.18, 0.851, 0.182)
             shoulders = blend(shoulders, local(chest + up * (0.016 * breath)), nest)
         }
         let hip = trunk * position(hips) * rotation(-balance * 0.06, front) * scale(V(1, 1 + breath * 0.012, 1))
@@ -310,12 +310,14 @@ struct Pose {
                 0.302 - 0.074 * upright + 0.169 * standing + 0.136 * bound + 0.17 * groom + 0.092 * neckReach
                     + 0.172 * onSide)
         if nest > 0 {
-            let rest = amelia ? V(-0.458, 0.956, 0.68) : V(0.313, 1.664, 0.478)
-            neck = blend(neck, local(rest + up * (0.009 * breath)), nest)
+            let rest = amelia ? V(-0.493, 0.952, 0.833) : V(0.367, 1.703, 0.524)
+            // Keep the chin above the crown through the turn.
+            let arc = sin(.pi * nest) * (amelia ? 0.045 : 0.245)
+            neck = blend(neck, local(rest + up * (0.009 * breath)), nest) + up * arc
         }
         // Move the neck and skull together while the paws keep their support.
         neck += local(contact)
-        let size: Float = 0.872 + (amelia ? 0 : 0.067 * nest)
+        let size: Float = 0.872
         let head =
             trunk * position(neck) * rotation(turn, up) * rotation(pitch + nod, right) * rotation(tilt, front)
             * scale(V(repeating: size))
@@ -330,7 +332,8 @@ struct Pose {
             let l = i == 0
             let d: Float = l ? -1 : 1
             let twitch = l ? flick : -0.35 * flick
-            let swivel = -d * limit(0.112 + 0.36 * ear + twitch + earSwing[i], -0.103, 0.555)
+            let foldEar = amelia && l ? 0.77 * nest : 0
+            let swivel = -d * (limit(0.112 + 0.36 * ear + twitch + earSwing[i], -0.103, 0.555) + foldEar)
             let aim = d * (0.494 + 0.235 * ear + 0.427 * twitch) + 0.63 * gaze.x + 0.24 * turn
             let earRoot = head * position(V(d * 0.411, 0.345, -0.046))
             put(
@@ -368,26 +371,33 @@ struct Pose {
             if nest > 0 {
                 // One paw drapes over the far shoulder. The opposite paw
                 // folds under the other kitten's chest as she settles.
-                let lift = sin(.pi * nest) * 0.32
+                let arc = sin(.pi * nest)
+                let lift = arc * (l ? 0.065 : amelia ? 0.12 : 0.43)
                 let pawGoal: V
                 let elbowGoal: V
                 let wristGoal: V
                 if !amelia && !l {
-                    elbowGoal = V(1.02, 1.274, 0.182)
-                    wristGoal = V(1.44, 1.045, 0.628)
-                    pawGoal = V(1.513, 0.879, 0.702)
+                    elbowGoal = V(1.032, 1.337, 0.14)
+                    wristGoal = V(1.535, 1.169, 0.689)
+                    pawGoal = V(1.693, 0.943, 0.842)
                 } else if amelia && !l {
-                    elbowGoal = V(0.145, 0.413, 0.93)
-                    wristGoal = V(-0.568, 0.557, 1.104)
-                    pawGoal = V(-0.759, 0.628, 1.084)
+                    elbowGoal = V(0.065, 0.411, 0.931)
+                    wristGoal = V(-0.742, 0.51, 1.239)
+                    pawGoal = V(-1.046, 0.595, 1.247)
+                } else if amelia {
+                    elbowGoal = V(0.08, 0.235, 0.174)
+                    wristGoal = V(-0.405, 0.182, 0.388)
+                    pawGoal = V(-0.55, 0.155, 0.485)
                 } else {
-                    elbowGoal = V(-0.21, 0.301, 0.403)
-                    wristGoal = V(0.35, 0.218, 0.772)
-                    pawGoal = V(0.48, 0.192, 0.81)
+                    elbowGoal = V(-0.094, 0.498, 0.628)
+                    wristGoal = V(0.251, 0.294, 0.911)
+                    pawGoal = V(0.415, 0.198, 0.963)
                 }
-                paw = blend(paw, local(pawGoal + up * lift), nest)
+                // Carry the reaching paw behind the other head, then over the shoulder.
+                let swing = !l && !amelia ? local(V(0.24, 0.19, -0.62)) * arc : .zero
+                paw = blend(paw, local(pawGoal + up * lift), nest) + swing
                 elbow = blend(elbow, local(elbowGoal + up * lift), nest)
-                wrist = blend(wrist, local(wristGoal + up * lift), nest)
+                wrist = blend(wrist, local(wristGoal + up * lift), nest) + swing * 0.84
             }
             put(l ? .armL : .armR, M(columns: (Q(shoulder, 1), Q(elbow, 1), Q(wrist, 1), Q(paw, 1))))
             put(l ? .wristL : .wristR, trunk)
@@ -453,8 +463,8 @@ struct Pose {
                 let u = Float(j + 1) / Float(tailCount)
                 let a = u * Float.pi * 0.72
                 let x = -0.924 + 1.38 * (1 - cos(a)) - 0.19 * sin(2 * a)
-                let z = -0.11 + 1.55 * sin(a) + 0.34 * u
-                let tip = V(x, 0.264 + 0.156 * bell(u * 4) + 0.017 * sin(2 * t + 7 * u), z)
+                let z = -0.11 + 1.36 * sin(a) + 0.31 * u
+                let tip = V(x, 0.215 + 0.156 * bell(u * 4) + 0.017 * sin(2 * t + 7 * u), z)
                 end = blend(end, local(tip), ease(nest * 1.17 - 0.17))
             }
             let direction = norm(end - last)

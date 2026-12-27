@@ -128,6 +128,7 @@ enum Routine: String, CaseIterable {
         switch self {
         case .moonlight: return 48
         case .kick: return 12
+        case .chin, .bury: return 9
         case .stretch: return 16
         case .bow, .zoom, .chase, .hide, .peace, .tumble: return 10
         case .ignore, .slap, .startled: return 3.8
@@ -137,7 +138,7 @@ enum Routine: String, CaseIterable {
     }
     var distance: CGFloat {
         switch self {
-        case .nest: return 48
+        case .nest: return 56
         case .kiss: return 94
         case .bump: return 91
         case .bow: return 89
@@ -145,7 +146,7 @@ enum Routine: String, CaseIterable {
         case .cheeks: return 60
         case .rub: return 134
         case .bury, .chin, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap: return 63
-        case .curl: return 77
+        case .curl: return 71
         case .paws: return 92
         case .moonlight: return 67
         case .twine: return 69
@@ -777,18 +778,21 @@ extension Meeting {
         p.flick += 0.117 * window(start, 1.81, 2.13, 0.1)
         switch scene {
         case .nest:
-            let settle =
-                ease((t - (her ? 0.12 : 0.87)) / 1.94) * ease((scene.duration - t - (her ? 0 : 0.77)) / 1.84)
+            // She folds her paws first. He reaches over her shoulder only
+            // after her head is down, then lifts away first when waking.
+            let remaining = scene.duration - t
+            let start: Float = her ? 0.12 : 1.30
+            let release: Float = her ? 0 : 1.12
+            let settle = ease((t - start) / 2.12) * ease((remaining - release) / 1.96)
             nap(settle)
             p.nest = settle
-            p.poise = her ? 0.69 : 0.97
-            p.shift.z = (her ? 0.25 : -0.14) * window(t, 0.09, 3.2, 0.92)
-            p.yaw = her ? -0.06 - settle * 1.11 : 0.08 + settle * 1.16
-            p.turn = her ? 0.979 * settle : -0.81 * settle
-            p.pitch = her ? -0.156 : -0.195
-            p.tilt = (her ? 0.23 : 0.32) * settle
-            p.ear = 0.14 * settle
-            p.lid = max(p.lid, ease((t - 0.54) / 1.73) * ease((scene.duration - t) / 1.18))
+            p.poise = her ? 0.82 : 0.97
+            p.yaw = d * (0.10 + (her ? 0.98 : 1.04) * settle)
+            p.turn = d * (0.18 - (her ? 1.04 : 0.91) * settle)
+            p.pitch = her ? -0.134 : -0.18
+            p.tilt = (her ? 0.18 : 0.30) * settle
+            p.ear = (her ? 0.30 : 0.11) * settle
+            p.lid = max(p.lid, ease((t - start - 0.38) / 1.36) * ease((remaining - release) / 1.15))
         case .rub: break
         case .kiss, .bump, .cheeks:
             let bump = scene == .bump
@@ -846,8 +850,11 @@ extension Meeting {
                 p.flick = 0.19 * wave
             }
         case .chin, .bury, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap, .paws, .curl, .moonlight:
-            let rise = ease((scene.duration - t - (first ? 0 : 0.54)) / 1.61)
-            var sleep = ease((t - (scene == .moonlight ? 3.2 : first ? 0.72 : 1.42)) / 1.38) * rise
+            let stacked = scene == .chin || scene == .pillow || scene == .tuck || scene == .bury
+            let top = scene == .chin ? first : !her
+            let foldsFirst = stacked ? !top : first
+            let rise = ease((scene.duration - t - (foldsFirst ? 0 : 0.72)) / 1.61)
+            var sleep = ease((t - (scene == .moonlight ? 3.2 : foldsFirst ? 0.52 : 1.54)) / 1.38) * rise
             if scene == .moonlight && t < 3.5 {
                 p.sit = 0.23
                 p.yaw = d * 0.83
@@ -861,21 +868,28 @@ extension Meeting {
             nap(sleep)
             p.yaw = d * (scene == .paws ? 1.042 : 0.29)
             if scene == .curl {
-                p.yaw = Float(side) * 1.13
-                p.roll = 0.41 * d * sleep
-                p.turn = -d * 0.55
+                // Curve inward on opposite diagonals. Keep the tucked
+                // paws at different depths so neither face meets a rump.
+                p.yaw = d * (0.29 + 0.46 * sleep)
+                p.roll = -0.16 * d * sleep
+                p.turn = -d * 0.31 * sleep
+                p.shift.z = (her ? 0.25 : -0.23) * sleep
+                p.tilt = d * 0.33 * sleep
             }
-            if scene == .chin || scene == .pillow || scene == .tuck || scene == .bury {
-                let top = scene == .chin ? first : !her
-                p.poise = top ? 0.84 : 0.29
-                p.yaw += (top ? 0.25 : 0.12) * d * sleep
+            if stacked {
+                let tucked = scene == .bury || scene == .tuck
+                p.poise = top ? 0.84 : 0.47
+                p.yaw += d * (top ? 0.34 : 0.23) * sleep
                 if top {
-                    p.lie -= 0.35 * sleep
-                    p.sit += 0.35 * sleep
+                    let support: Float = her ? 0.50 : 0.36
+                    p.lie -= support * sleep
+                    p.sit += support * sleep
                 }
-                p.tilt = d * (top ? 0.36 : -0.32) * sleep
-                p.turn = d * (top ? 0.35 : 0.63) * sleep
-                if !top && (scene == .bury || scene == .tuck) { p.pitch = 0.45 * sleep }
+                p.shift.z = (top ? -0.082 : 0.085) * sleep
+                p.tilt = d * (top ? 0.37 : -0.24) * sleep
+                p.turn = d * (top ? 0.05 : tucked ? 0.40 : -0.16) * sleep
+                p.pitch = (top ? -0.13 : tucked ? 0.24 : -0.08) * sleep
+                p.ear = (top ? 0.13 : 0.42) * sleep
             }
             if scene == .stretch && first {
                 p.stretch = stretch
@@ -1088,6 +1102,18 @@ extension Invitations {
             case .cheeks:
                 let press = window(t, 0.63, 3.42, 0.91)
                 adjust = axis * (dot(delta, axis) - 1.04) * press
+            case .chin, .pillow, .tuck, .bury:
+                // Aim the chin at the surface of the other kitten’s crown.
+                // Keep the lower kitten still as the upper one leans in.
+                let sheRests = m.scene == .chin && m.sheAsked
+                let chin = sheRests ? origin + size * point(right[Part.chin.rawValue], .zero)
+                    : point(left[Part.chin.rawValue], .zero)
+                let head = sheRests ? point(ha, .zero) : origin + size * point(hb, .zero)
+                let outward: Float = sheRests ? 1 : -1
+                let target = head + up * (sheRests ? 0.59 : 0.54) + axis * (outward * 0.27) + front * 0.09
+                let pressure = window(t, 1.98, m.scene.duration - 1.08, 1.04)
+                adjust = (chin - target) * (outward * pressure)
+                share = sheRests ? 0.20 : 0.80
             case .bow:
                 let ribbon = V(0.61, 0.33, 0.21)
                 let error = origin + size * point(hb, ribbon) - point(ha, a.bitePoint + V(0, -0.043, 0.047))

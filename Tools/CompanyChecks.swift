@@ -175,19 +175,30 @@ struct Rehearsal {
                                 length(gap) < 0.015 && gap.x * Float(m.side) >= -0.004, "Noses missed or overlapped"
                             )
                         }
+                        if scene == .nest && m.settled {
+                            let left = world.cat.pose.skeleton()
+                            let right = her.pose.skeleton()
+                            let offset = Float((her.feet.x - world.cat.feet.x) / (40 * scale))
+                            let crown = point(right[Part.head.rawValue], .zero) * 0.923 + V(offset, 0, 0)
+                            let chin = point(left[Part.chin.rawValue], .zero)
+                            precondition(length(chin - crown) > 0.59, "Chin sank through Amélia’s head")
+                            precondition(length(point(left[Part.head.rawValue], .zero) - crown) > 0.99)
+                        }
                         if scene == .nest && (4...20).contains(m.elapsed) {
                             let him = world.cat
                             precondition(her.pose.lid > 0.99 && him.pose.lid > 0.99)
                             let a = her.pose.skeleton()
                             let c = him.pose.skeleton()
                             let distance = Float((her.feet.x - him.feet.x) / (40 * scale))
-                            precondition(abs(distance - 1.2) < 0.03)
+                            precondition(abs(distance - Float(scene.distance / 40)) < 0.03)
                             let crown = point(a[Part.head.rawValue], .zero) * 0.923 + right * distance
                             let chin = point(c[Part.chin.rawValue], .zero)
                             let paw = point(c[Part.pawR.rawValue], .zero)
                             let plume = point(c[boneCount - 1], .zero)
                             precondition(chin.y > crown.y && length(chin - crown) < 0.72)
-                            precondition(paw.x > crown.x && paw.y > 0.69)
+                            precondition(paw.x > crown.x + 0.59 && paw.y > 0.69)
+                            let tucked = point(a[Part.pawL.rawValue], .zero) * 0.923 + right * distance
+                            precondition(tucked.x < distance && tucked.z < plume.z - 0.35)
                             precondition(plume.z > 1 && plume.x > 0.88)
                         }
                         if scene == .windowNap && m.settled {

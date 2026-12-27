@@ -14,11 +14,44 @@ struct WanderChecks {
         for s: CGFloat in [0.625, 1, 1.5, 2] {
             for hz in [15, 30, 60] {
                 exercise(s, hz)
+                checkPointer(s, hz)
             }
         }
         print(
             "Passed autonomous movement, ledge occlusion, jumps, recovery, naps and Reduce Motion at four sizes and three update rates."
         )
+    }
+
+    private static func checkPointer(_ s: CGFloat, _ hz: Int) {
+        let frame = CGRect(x: -1280, y: 60, width: 1280, height: 810)
+        var him = Motion(spontaneous: false)
+        var her = Motion(spontaneous: false, amelia: true)
+        var t = 0.0
+        for x in [frame.midX, frame.minX, frame.maxX, frame.midX] {
+            let pt = CGPoint(x: x, y: frame.midY)
+            for _ in 0..<(hz * 4) {
+                t += 1 / Double(hz)
+                him.update(pointer: pt, frame: frame, scale: s, time: t, reduced: false, pairedFollow: true)
+                her.update(pointer: pt, frame: frame, scale: s, time: t, reduced: false, pairedFollow: true)
+                precondition(her.feet.x - him.feet.x > 140 * s, "Pointer followers overlapped")
+                precondition(frame.contains(her.feet) && frame.contains(him.feet))
+            }
+            precondition(abs((her.feet.x - him.feet.x) / s - 152) < 5)
+        }
+        let here = CGPoint(x: frame.midX - 150, y: frame.midY)
+        for _ in 0..<(hz * 3) {
+            t += 1 / Double(hz)
+            her.update(pointer: here, frame: frame, scale: s, time: t, reduced: false)
+        }
+        precondition(abs(her.feet.x - here.x - 58 * s) < 5 * s)
+        var walk = Wander(startingFraction: 0.67, cautious: true)
+        walk.leavePointer(at: her.feet, frame: frame, scale: s)
+        precondition(walk.inFlight && walk.feet == her.feet)
+        for _ in 0..<(hz * 2) {
+            t += 1 / Double(hz)
+            _ = walk.update(frame: frame, scale: s, ledges: [], now: t, busy: false, touching: false, reduced: false)
+        }
+        precondition(!walk.inFlight && walk.feet.y == Perch.floor(frame, s).y)
     }
 
     private static func exercise(_ s: CGFloat, _ hz: Int) {

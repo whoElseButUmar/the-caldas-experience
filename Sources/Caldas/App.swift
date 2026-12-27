@@ -69,6 +69,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var menuOpen = false
     private var scrollMonitor: Any?
     private var follows = UserDefaults.standard.bool(forKey: "followPointer")
+    private var ameliaFollows = UserDefaults.standard.bool(forKey: "ameliaFollowsPointer")
+    private var sheFollows: Bool { ameliaPanel != nil && ameliaFollows }
+    private var trackingPointer: Bool { follows || sheFollows }
     private var wander = Wander()
     private var habitat: NSScreen?
     private var ledges = [Perch]()
@@ -110,6 +113,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             company.interrupt()
             sounds.stop()
         }
+        monitorScroll()
         lastPaint = 0
     }
 
@@ -224,10 +228,11 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSEvent.removeMonitor(scrollMonitor)
             self.scrollMonitor = nil
         }
-        guard showCat && follows && !hidden && !sleeping else { return }
+        guard showCat && trackingPointer && !hidden && !sleeping else { return }
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, self.showCat, !self.hidden else { return }
-            self.motion.scroll(Float(event.scrollingDeltaY))
+            if self.follows { self.motion.scroll(Float(event.scrollingDeltaY)) }
+            if self.sheFollows { self.company.herMotion.scroll(Float(event.scrollingDeltaY)) }
         }
     }
 
@@ -290,10 +295,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
         let pt = NSEvent.mouseLocation
-        if (showCat && follows) || !screens.contains(where: { $0 == habitat }) {
-            habitat = display(at: pt)
-            ledges = []
-            nextScan = 0
+        if (showCat && trackingPointer) || !screens.contains(where: { $0 == habitat }) {
+            let screen = display(at: pt)
+            if screen != habitat {
+                habitat = screen
+                ledges = []
+                nextScan = 0
+            }
         }
         guard let screen = habitat else {
             setRate(10)
@@ -322,11 +330,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let herFeet = company.herMotion.feet
         let herDistance = hypot(pt.x - herFeet.x, pt.y - herFeet.y - 49 * s)
         let hisDistance = hypot(pt.x - motion.feet.x, pt.y - motion.feet.y - 53 * s)
+        let pairFollows = follows && sheFollows
         let chooseHer =
-            together && !follows && !menuOpen && !desktop.cleaning && !company.herWalk.inFlight
-            && herDistance < 74 * s && herDistance < hisDistance
-        let pet = follows ? hold : interact && hold && (near || inspect) && !chooseHer
-        let tap = follows ? down : interact && near && down && !chooseHer
+            together && !menuOpen && !desktop.cleaning
+            && (sheFollows ? !follows || herDistance < hisDistance
+                : !company.herWalk.inFlight && herDistance < 74 * s && herDistance < hisDistance)
+        let pet = hold && (pairFollows || !chooseHer && (follows || interact && (near || inspect)))
+        let tap = !chooseHer && down && (follows || interact && near)
         var plans = Invitations()
         if together && !reduced {
             if now >= checkHour {
@@ -336,7 +346,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             plans = company.plan(
                 now: now, frame: screen.visibleFrame, scale: s, ledges: ledges, pointer: pt,
                 cat: motion, walk: wander, fish: showFish ? fish : nil, petHim: pet, petHer: chooseHer && hold,
-                unavailable: follows || reduced || down && (tap || chooseHer) || desktop.cleaning,
+                unavailable: trackingPointer || reduced || down && (tap || chooseHer) || desktop.cleaning,
                 midnight: midnight)
         }
         var route: WanderStep?
@@ -356,12 +366,12 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         motion.update(
             pointer: pt, frame: screen.visibleFrame, scale: s, time: now,
-            reduced: reduced, down: tap, hold: pet, inspect: inspect, route: route,
+            reduced: reduced, down: tap, hold: pet, inspect: inspect, route: route, pairedFollow: pairFollows,
             gesture: plans.gesture(forHer: false, at: motion.feet))
         var activeAmelia = false
         if together {
             let scanning = company.herWalk.needsFrequentScan
-            let path = company.herWalk.update(
+            let path = sheFollows ? nil : company.herWalk.update(
                 frame: screen.visibleFrame, scale: s, ledges: follows ? [] : ledges, now: now,
                 busy: company.herMotion.action != nil || company.herMotion.antic != nil && plans.hers == nil,
                 touching: chooseHer && (hold || down), reduced: reduced, meeting: plans.hers)
@@ -369,11 +379,15 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             company.herMotion.allowsMoreMesses = false
             company.herMotion.update(
                 pointer: pt, frame: screen.visibleFrame, scale: s, time: now, reduced: reduced,
-                down: chooseHer && down, hold: chooseHer && hold, inspect: inspect, route: path,
+                down: chooseHer && down, hold: (chooseHer || pairFollows) && hold, inspect: inspect,
+                route: path, pairedFollow: pairFollows,
                 gesture: plans.gesture(forHer: true, at: herFeet))
             plans.resolve(&motion, &company.herMotion)
+            let her = company.herMotion
+            let following = sheFollows && (her.idle < 0.64 || her.pose.run > 0.01)
             activeAmelia =
-                path.active || company.herMotion.action != nil || company.herMotion.antic != nil || chooseHer
+                path?.active == true || following || her.action != nil || her.antic != nil
+                || chooseHer && (!sheFollows || hold || down)
             if chooseHer { sounds.respond(company.herMotion.state, action: nil, time: now) }
         }
         sounds.respond(motion.state, action: motion.action, time: now)
@@ -605,12 +619,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showCat, wantsAmelia, !reduced
         else { return }
         if hidden { toggle() }
-        if follows {
-            follows = false
-            UserDefaults.standard.set(false, forKey: "followPointer")
-            monitorScroll()
-            wander = Wander()
-        }
+        setFollowing(caldas: false, amelia: false)
         if scene.needsWindow, let screen = habitat { ledges = perches(on: screen) }
         motion.play(nil)
         company.herMotion.play(nil)
@@ -628,7 +637,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private enum Movement: String, CaseIterable {
         case roam = "Explore Freely"
-        case follow = "Follow Pointer"
+        case follow = "Caldas Follows Pointer"
+        case followAmelia = "Amélia Follows Pointer"
         case walk = "Walk Along the Dock"
         case jump = "Jump onto a Window"
         case nap = "Nap by the Dock"
@@ -646,25 +656,41 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private func setFollowing(caldas: Bool, amelia: Bool) {
+        if let frame = habitat?.visibleFrame {
+            let s = scales[selection]
+            if follows && !caldas { wander.leavePointer(at: motion.feet, frame: frame, scale: s) }
+            if sheFollows && !amelia {
+                company.herWalk.leavePointer(at: company.herMotion.feet, frame: frame, scale: s)
+            }
+        }
+        follows = caldas
+        ameliaFollows = amelia
+        UserDefaults.standard.set(caldas, forKey: "followPointer")
+        UserDefaults.standard.set(amelia, forKey: "ameliaFollowsPointer")
+        monitorScroll()
+        lastPaint = 0
+        lastAmelia = 0
+        nextScan = 0
+    }
+
     @objc private func moveCat(_ item: NSMenuItem) {
         guard Movement.allCases.indices.contains(item.tag) else { return }
         company.interrupt()
         let mode = Movement.allCases[item.tag]
         if hidden { toggle() }
         let screen = display(at: NSEvent.mouseLocation)
-        if follows || screen != habitat {
-            wander = Wander()
-            ledges = []
-        }
+        if screen != habitat { ledges = [] }
         habitat = screen
-        follows = mode == .follow
-        UserDefaults.standard.set(follows, forKey: "followPointer")
-        monitorScroll()
+        if mode == .followAmelia {
+            company.herMotion.play(nil)
+            setFollowing(caldas: follows, amelia: !ameliaFollows)
+            return
+        }
         motion.play(nil)
-        nextScan = 0
-        lastPaint = 0
+        setFollowing(caldas: mode == .follow && !follows, amelia: mode == .roam ? false : ameliaFollows)
         switch mode {
-        case .follow: break
+        case .follow, .followAmelia: break
         case .roam: wander.ask(.explore)
         case .walk: wander.ask(.dock)
         case .jump:
@@ -904,8 +930,11 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if showCat, let modes = menu.item(withTitle: "Movement")?.submenu {
-            modes.item(withTitle: Movement.roam.rawValue)?.state = follows ? .off : .on
+            modes.item(withTitle: Movement.roam.rawValue)?.state = trackingPointer ? .off : .on
             modes.item(withTitle: Movement.follow.rawValue)?.state = follows ? .on : .off
+            let herOption = modes.item(withTitle: Movement.followAmelia.rawValue)
+            herOption?.isHidden = !wantsAmelia
+            herOption?.state = sheFollows ? .on : .off
             modes.item(withTitle: Movement.walk.rawValue)?.isEnabled = !reduced
             modes.item(withTitle: Movement.nap.rawValue)?.isEnabled = !reduced
             let jump = modes.items.first {

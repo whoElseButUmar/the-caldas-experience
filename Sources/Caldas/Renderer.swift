@@ -12,7 +12,7 @@ private let shader = """
         float material;
         float4 detail;
     };
-    struct Settings { float4 gaze, camera, state, movement, expression, spine, coat, placement, neighbor, ruff; };
+    struct Settings { float4 gaze, camera, state, movement, expression, spine, coat, placement, neighbor, ruff, paw; };
     float4 project(float3 p, constant Settings &u) {
         float a = u.camera.z;
         float y = p.y*cos(a)-p.z*sin(a);
@@ -261,7 +261,13 @@ private let shader = """
         if(u.neighbor.w>0.0) {
             float cover=saturate((0.8-length(world-u.neighbor.xyz))*3.1);
             float shoulder=saturate((0.72-length(world-u.ruff.xyz))*3.1);
-            rgb*=1.0-0.22*max(cover,shoulder);
+            float contact=0.22*max(cover,shoulder);
+            if(u.paw.w>0.0) {
+                float3 under=world-u.paw.xyz;
+                float shade=1.0-smoothstep(0.135,0.42,length(under));
+                contact+=0.25*shade*u.paw.w;
+            }
+            rgb*=1.0-contact;
         }
         o.pos=project(world,u);
         if(m[3].w==0) o.pos=float4(2,2,2,1);
@@ -617,6 +623,12 @@ final class Renderer {
                 other.map { $0[Part.head.rawValue].columns.3 * otherRoot.w + Q(otherRoot.x, 0, 0, 0) } ?? .zero
             let otherChest =
                 other.map { $0[Part.bib.rawValue].columns.3 * otherRoot.w + Q(otherRoot.x, 0, 0, 0) } ?? .zero
+            var restingPaw = Q.zero
+            if pose.nest > 0, let other {
+                let paw = other[Part.pawR.rawValue].columns.3
+                restingPaw = paw * otherRoot.w + Q(otherRoot.x, 0, 0, 0)
+                restingPaw.w = pose.nest
+            }
             let settings = [
                 Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
                 Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
@@ -624,7 +636,7 @@ final class Renderer {
                 Q(max(pose.wash, max(pose.toeWash, pose.furWash)), pose.jump, pose.mouth, pose.lick),
                 Q(pose.wink, pose.pile, pose.jawAngle, pose.yawn),
                 Q(arch, max(0, ridge), max(0, -ridge), lag),
-                Q(level.width, level.compact ? 1 : 0, pose.amelia ? 1 : 0, 0), placement, otherHead, otherChest,
+                Q(level.width, level.compact ? 1 : 0, pose.amelia ? 1 : 0, 0), placement, otherHead, otherChest, restingPaw,
             ]
             settings.withUnsafeBytes {
                 enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0)

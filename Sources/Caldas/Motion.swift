@@ -237,6 +237,7 @@ struct Motion {
     mutating func update(
         pointer: CGPoint, frame: CGRect, scale s: CGFloat, time: Double, reduced: Bool,
         down: Bool = false, hold: Bool = false, inspect: Bool = false, route: WanderStep? = nil,
+        pairedFollow: Bool = false,
         gesture: ((inout Pose) -> Void)? = nil
     ) {
         let reset = previousTime == nil || lastFrame != frame || s != lastSize
@@ -348,7 +349,7 @@ struct Motion {
         let current = V(Float(feet.x), Float(feet.y), 0) - biteOffset
         let fromCat = (pos - current) / units
         let onCat = abs(fromCat.x) < 40 && fromCat.y > 9 && fromCat.y < 102
-        if !reset && antic == nil && onCat && speed < 315 && move && !down {
+        if !pairedFollow && !reset && antic == nil && onCat && speed < 315 && move && !down {
             touch = 0.38
         } else {
             touch = max(0, touch - dt)
@@ -361,14 +362,21 @@ struct Motion {
         let trailing = ease((pace - 132) / 613)
         let offset: Float = (leftSide ? -1 : 1) * 58
         var goal = pos + V(offset * (1 - trailing), below ? -136 : 13, 0) * units
-        if anchor { goal = frozen }
-        if let antic, !automatic && antic != .nibble && !reset { goal = current }
         let xPad = min(Float(frame.width) / 2, (roaming ? 132 : 140) * units)
         let yPad = min(Float(frame.height) - 20, 138 * units)
         let minX = Float(frame.minX) + xPad
         let maxX = Float(frame.maxX) - xPad
         let minY = Float(frame.minY) + (roaming ? 0 : 17) * units
         let maxY = Float(frame.maxY) - (roaming ? min(yPad, 131 * units) : yPad)
+        if pairedFollow && !roaming {
+            // Move the pair as a unit at screen edges. Both still look at
+            // the real pointer, even when the midpoint has to move inward.
+            let halfGap = min(76 * units, (maxX - minX) * 0.5)
+            let midpoint = limit(pos.x, minX + halfGap, maxX - halfGap)
+            goal.x = midpoint + (amelia ? halfGap : -halfGap)
+        }
+        if anchor { goal = frozen }
+        if let antic, !automatic && antic != .nibble && !reset { goal = current }
         var location: V
         if let route {
             location = V(Float(route.feet.x), Float(route.feet.y), 0)
@@ -489,7 +497,7 @@ struct Motion {
         let canBite = pos.y > minY + 55 * units && pos.y < maxY + 27 * units && pos.x > minX && pos.x < maxX
         schedule(
             dt, interrupted: move || down || hold || reset || anchor || abs(wheel) > 0.1 || travel > 0.16,
-            reduced: reduced, canBite: canBite && !roaming,
+            reduced: reduced, canBite: canBite && !roaming && !pairedFollow,
             allowNew: route?.napAge == nil && route?.awake != true && encounter?.curious != true)
 
         if let napAge = route?.napAge {

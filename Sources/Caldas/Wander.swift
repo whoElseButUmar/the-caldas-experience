@@ -152,6 +152,24 @@ struct Wander {
         approach = nil
     }
 
+    // Resume from the pointer, even if the old perch is no longer there.
+    mutating func leavePointer(at point: CGPoint, frame: CGRect, scale s: CGFloat) {
+        area = frame
+        scale = s
+        floor = Perch.floor(frame, s)
+        support = floor
+        feet = CGPoint(x: floor.clamp(point.x), y: max(floor.y, min(frame.maxY, point.y)))
+        approach = nil
+        request = nil
+        previousTime = nil
+        if feet.y > floor.y + 2 * s {
+            jump(to: floor, x: feet.x, falling: true)
+        } else {
+            feet.y = floor.y
+            begin(.pause, for: 0.6)
+        }
+    }
+
     mutating func ask(_ command: Request) { request = command }
 
     private mutating func begin(_ next: Phase, for seconds: CGFloat = 0) {
