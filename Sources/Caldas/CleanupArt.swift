@@ -1,6 +1,6 @@
 import AppKit
 
-// The origin is the spot where Pipkin left the mark. The tools share the
+// The origin is the spot where Caldas left the mark. The tools share the
 // same drawing coordinates as the hit tests, including on Retina displays.
 struct CleanupArt {
     let c: CGContext

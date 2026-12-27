@@ -1,8 +1,8 @@
 # The Caldas Experience
 
-Meet Pipkin, a 3D Ragdoll kitten who follows your pointer, naps on your desktop and occasionally leaves a mess. Everything from his coat to his purr is generated on your Mac with Swift and Metal.
+Meet Caldas, a 3D Ragdoll kitten who follows your pointer, naps on your desktop and occasionally leaves a mess. Everything from his coat to his purr is generated on your Mac with Swift and Metal.
 
-<img src="docs/pipkin.jpg" width="420" alt="Pipkin, a cream Ragdoll kitten with blue eyes and a tilted head">
+<img src="docs/caldas.jpg" width="420" alt="Caldas, a cream Ragdoll kitten with blue eyes and a tilted head">
 
 [Download for Mac](https://github.com/whoElseButUmar/the-caldas-experience/releases/latest) · [Build from source](#build-from-source) · [Security and privacy](SECURITY.md) · [MIT license](LICENSE)
 
@@ -18,11 +18,11 @@ You need a Mac with Metal support and macOS 13 Ventura or newer. The disk image 
 
 To remove it, choose **Quit The Caldas Experience** in the cat menu and move the app to the Trash. There is no background helper or login item.
 
-Try **Play with Pipkin → Fish Treat** to see him lick his nose, or **Roll Over** to watch him flop onto his side. Hold Option and move the pointer slowly across his cheeks to pet him.
+Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over** to watch him flop onto his side. Hold Option and move the pointer slowly across his cheeks to pet him.
 
 ## Try these gestures
 
-| What you do | What Pipkin does |
+| What you do | What Caldas does |
 | --- | --- |
 | Hold Option and move across the cat’s face | Stays put, closes its eyes and leans into the stroke. With Cat Sounds on, it purrs. |
 | Hold Option and move just above its head | Looks up and reaches for your pointer. |
@@ -32,14 +32,14 @@ Try **Play with Pipkin → Fish Treat** to see him lick his nose, or **Roll Over
 | Zigzag left and right | Alternates paws. |
 | Scroll | Looks up or down. |
 | Press and hold, then release | Crouches, wiggles and springs forward. Drag before releasing for a pounce. |
-| Leave the pointer still | Sniffs, listens and slow-blinks. Pipkin may try an antic, wash, knead or shake out his fur. Eventually he curls up for a nap. |
+| Leave the pointer still | Sniffs, listens and slow-blinks. Caldas may try an antic, wash, knead or shake out his fur. Eventually he curls up for a nap. |
 | Move after a nap | Wakes and stretches. Fast movement cuts the stretch short. |
 
-Pipkin lets clicks and drags reach the app underneath. Use the pond or an empty area for click gestures. The desktop keeps the macOS pointer. The pond uses a brown dot.
+Caldas lets clicks and drags reach the app underneath. Use the pond or an empty area for click gestures. The desktop keeps the macOS pointer. The pond uses a brown dot.
 
 ## Kitten Antics
 
-The cat menu has 32 animations under **Kitten Antics**. You can choose one or wait for Pipkin to try one during a pause. Moving again interrupts a spontaneous antic. A trick you choose plays through unless you select **Back to Following** or another trick. Reduce Motion turns off antics.
+The cat menu has 32 animations under **Kitten Antics**. You can choose one or wait for Caldas to try one during a pause. Moving again interrupts a spontaneous antic. A trick you choose plays through unless you select **Back to Following** or another trick. Reduce Motion turns off antics.
 
 | Menu | Try it |
 | --- | --- |
@@ -50,7 +50,7 @@ The cat menu has 32 animations under **Kitten Antics**. You can choose one or wa
 | Playtime → Bunny Kicks | He rolls over and kicks with alternating back feet. |
 | Quiet Moments → Dream of Running | His ears twitch and his front paws paddle in his sleep. |
 
-## Clean up after Pipkin
+## Clean up after Caldas
 
 Hover over a mess to see what to do. Hold **Option (⌥)** and move the pointer. You don’t need to click. Clicking still goes through to the app underneath.
 
@@ -63,15 +63,15 @@ Hover over a mess to see what to do. Hold **Option (⌥)** and move the pointer.
 | Fish Treat crumbs | Sweep the brush toward the dustpan. |
 | Loose yarn | Trace a circle around the ball to wind the yarn. |
 
-Marks stay where he left them, even when he walks away. Hiding Pipkin hides the marks until he returns. Use **Clean Up Everything** in the cat menu to clear them all. Quitting also clears them.
+Marks stay where he left them, even when he walks away. Hiding Caldas hides the marks until he returns. Use **Clean Up Everything** in the cat menu to clear them all. Quitting also clears them.
 
-Each mark uses a small transparent window that redraws only when needed. Once there are 12 marks, Pipkin sticks to tidier antics on his own. You can still choose any trick from the menu. After 24 marks, each new one replaces the oldest.
+Each mark uses a small transparent window that redraws only when needed. Once there are 12 marks, Caldas sticks to tidier antics on his own. You can still choose any trick from the menu. After 24 marks, each new one replaces the oldest.
 
 <img src="docs/cleanup.jpg" width="480" alt="Cloth, shovel, bucket, sponge, soil, broom, dustpan and yarn">
 
-## Play with Pipkin
+## Play with Caldas
 
-Choose **Play with Pipkin** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Pipkin in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Back to Following** to stop early.
+Choose **Play with Caldas** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Caldas in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Back to Following** to stop early.
 
 In **Open Pond**, click the water or press Space to cycle through all 11 actions. Click a fish to offer a treat. Double-click for a jump. Escape or Command-W closes the pond. Opening the app again while it runs brings the pond back.
 
@@ -94,15 +94,15 @@ Spring Up and Take a Nap are also available from the menu or through Space. Cat 
 
 Swift creates the kitten and toys in memory. Metal draws them on a transparent panel. The renderer bends 260,334 strands across the kitten and yarn, draws reflections on the eyes and moves the eyelids independently of the pupils. The tail bends through 16 linked sections. The model uses no downloaded assets, photos or third-party libraries.
 
-Each leg has one continuous surface. The fur follows the bend from shoulder to wrist and from hip to ankle. The lower jaw pivots when Pipkin opens his mouth. His tongue curls toward his nose for a lick and reaches down when he washes.
+Each leg has one continuous surface. The fur follows the bend from shoulder to wrist and from hip to ankle. The lower jaw pivots when Caldas opens his mouth. His tongue curls toward his nose for a lick and reaches down when he washes.
 
-Springs give the ears, neck and lifted paws a little extra movement. His shoulders dip on landing, and the tail follows a turn before settling. The poses guide these movements, so Pipkin keeps his balance.
+Springs give the ears, neck and lifted paws a little extra movement. His shoulders dip on landing, and the tail follows a turn before settling. The poses guide these movements, so Caldas keeps his balance.
 
-At a walk, the shoulder blades slide under the coat and the hind paws land close to the tracks of the front paws. Pipkin trots on diagonal pairs of paws. When he gallops, he lowers his tail, rounds his back to bring his legs together and stretches forward as he pushes off. The fur hangs longer over the belly and back legs and shifts as he lands.
+At a walk, the shoulder blades slide under the coat and the hind paws land close to the tracks of the front paws. Caldas trots on diagonal pairs of paws. When he gallops, he lowers his tail, rounds his back to bring his legs together and stretches forward as he pushes off. The fur hangs longer over the belly and back legs and shifts as he lands.
 
 The movement references include [eight-week-old Ragdolls at play](https://www.youtube.com/watch?v=I9VXaOzgw18&t=153s) for paw placement and tail movement, [Bowie in slow motion](https://www.youtube.com/watch?v=uHHw-m6kBxE) for weight shifts and [a study of feline hip and knee movement](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0197837) for joint motion. The stride lengths and timing are hand-tuned for this model.
 
-Pipkin reads pointer position, button state, scroll movement and modifier keys locally. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses and freezes the fish.
+Caldas reads pointer position, button state, scroll movement and modifier keys locally. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses and freezes the fish.
 
 ## Build from source
 
@@ -126,6 +126,6 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 
 ## Resource use
 
-The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Pipkin sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Hiding Pipkin stops the animation timer and removes the scroll monitor. Display sleep pauses the companion too.
+The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Hiding Caldas stops the animation timer and removes the scroll monitor. Display sleep pauses the companion too.
 
-If performance drops, try **Cat Size → Tiny** or hide Pipkin from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.
+If performance drops, try **Cat Size → Tiny** or hide Caldas from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.

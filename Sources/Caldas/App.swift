@@ -43,7 +43,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let companion = CompanionView(frame: NSRect(x: 0, y: 0, width: 304, height: 168))
     private lazy var panel = CompanionPanel(view: companion)
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let visibility = NSMenuItem(title: "Hide Pipkin", action: #selector(toggle), keyEquivalent: "")
+    private let visibility = NSMenuItem(title: "Hide Caldas", action: #selector(toggle), keyEquivalent: "")
     private let sizes = NSMenu()
     private let scales: [CGFloat] = [0.625, 1, 1.5, 2]
     private var selection = 1
@@ -220,7 +220,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func addPlayMenu(_ menu: NSMenu) {
         let toys = NSMenu()
-        let label = menu.addItem(withTitle: "Play with Pipkin", action: nil, keyEquivalent: "")
+        let label = menu.addItem(withTitle: "Play with Caldas", action: nil, keyEquivalent: "")
         label.submenu = toys
         for (i, choice) in Play.allCases.enumerated() {
             if i == 4 || i == 6 { toys.addItem(.separator()) }
@@ -314,7 +314,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sound.target = self
         sound.state = sounds.enabled ? .on : .off
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Hold ⌥ to pet Pipkin or clean up", action: nil, keyEquivalent: "").isEnabled =
+        menu.addItem(withTitle: "Hold ⌥ to pet Caldas or clean up", action: nil, keyEquivalent: "").isEnabled =
             false
         menu.addItem(.separator())
         menu.addItem(
@@ -360,7 +360,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggle() {
         hidden.toggle()
-        visibility.title = hidden ? "Show Pipkin" : "Hide Pipkin"
+        visibility.title = hidden ? "Show Caldas" : "Hide Caldas"
         if hidden { stop() } else { start() }
     }
 
@@ -372,7 +372,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 contentRect: rect,
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered, defer: false)
-            window.title = "Pipkin’s Pond"
+            window.title = "Caldas’s Pond"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
