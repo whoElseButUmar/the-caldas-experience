@@ -2,3 +2,11 @@
 .swiftpm/
 .DS_Store
 *.app/
+*.p12
+*.p8
+*.pfx
+*.key
+*.pem
+*.keychain-db
+.env
+.env.*

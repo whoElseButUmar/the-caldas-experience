@@ -4,16 +4,76 @@ cd "$(dirname "$0")"
 name="The Caldas Experience"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Tools/Info.plist)
 file="The-Caldas-Experience-$version-universal.dmg"
+output=.build
+notarize=false
+if [[ $# == 1 && $1 == --notarize ]]; then
+    notarize=true
+    output=.build/notarized
+    identities=$(security find-identity -v -p codesigning |
+        awk '/"Developer ID Application: / {print $2}')
+    identity=${DEVELOPER_ID_SHA1:-"$identities"}
+    if [[ ! "$identity" =~ ^[[:xdigit:]]{40}$ ]] || ! grep -Fqx "$identity" <<<"$identities"; then
+        echo "A valid Developer ID Application certificate and private key are required." >&2
+        echo "If you have multiple certificates, set DEVELOPER_ID_SHA1 to the desired fingerprint." >&2
+        exit 1
+    fi
+    profile=${NOTARY_PROFILE:-caldas-notary}
+    xcrun notarytool history --keychain-profile "$profile" >/dev/null
+elif [[ $# != 0 ]]; then
+    echo 'Usage: ./package.sh [--notarize]' >&2
+    exit 2
+fi
+
 ./build.sh
 stage=$(mktemp -d .build/disk.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
-chmod 755 "$stage"
-ditto ".build/$name.app" "$stage/$name.app"
-ln -s /Applications "$stage/Applications"
-hdiutil create -ov -format UDZO -fs HFS+ -volname "$name" -srcfolder "$stage" ".build/$file"
-hdiutil verify ".build/$file"
+mkdir -m 755 "$stage/volume"
+app="$stage/volume/$name.app"
+image="$stage/$file"
+ditto ".build/$name.app" "$app"
+ln -s /Applications "$stage/volume/Applications"
+
+submit_and_staple() {
+    local archive=$1 target=$2 report="$stage/report.plist"
+    xcrun notarytool submit "$archive" --keychain-profile "$profile" \
+        --wait --output-format plist > "$report"
+    local status
+    status=$(plutil -extract status raw -o - "$report")
+    if [[ "$status" != Accepted ]]; then
+        echo "Apple did not accept $archive. Submission details:" >&2
+        plutil -p "$report" >&2
+        exit 1
+    fi
+    xcrun stapler staple "$target"
+    xcrun stapler validate "$target"
+}
+
+if $notarize; then
+    codesign --force --sign "$identity" --timestamp --options runtime \
+        --entitlements Tools/App.entitlements "$app"
+    codesign --verify --all-architectures --deep --strict "$app"
+    ditto -c -k --keepParent "$app" "$stage/app.zip"
+    submit_and_staple "$stage/app.zip" "$app"
+    codesign --verify --all-architectures --deep --strict "$app"
+    spctl --assess --type execute --verbose=2 "$app"
+    if command -v syspolicy_check >/dev/null; then
+        syspolicy_check distribution "$app"
+    fi
+fi
+
+hdiutil create -format UDZO -fs HFS+ -volname "$name" -srcfolder "$stage/volume" "$image"
+if $notarize; then
+    codesign --sign "$identity" --timestamp "$image"
+    submit_and_staple "$image" "$image"
+    codesign --verify --strict "$image"
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$image"
+fi
+hdiutil verify "$image"
 (
-    cd .build
+    cd "$stage"
     shasum -a 256 "$file" > SHA256SUMS
     shasum -a 256 -c SHA256SUMS
 )
+mkdir -p "$output"
+mv "$image" "$stage/SHA256SUMS" "$output/"
+echo "Created $output/$file"

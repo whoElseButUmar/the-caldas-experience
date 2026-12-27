@@ -24,3 +24,13 @@ lipo -archs "$app/Contents/MacOS/The Caldas Experience"
 ```
 
 Keep macOS security protections enabled. You can review the build scripts and compile from the release tag instead of using the binary. Tests only cover the configurations and paths exercised.
+
+## Producing a notarized release
+
+Run `security find-identity -v -p codesigning` on the release Mac. It must list a valid [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) with its private key. When several match, set `DEVELOPER_ID_SHA1` to the chosen fingerprint. The certificate identifies the publisher publicly.
+
+Store notarization credentials locally with `xcrun notarytool store-credentials caldas-notary` and follow Apple's secure prompts. To use an existing Keychain profile, set `NOTARY_PROFILE` to its name. Keep private keys and passwords out of the repository and command history.
+
+Run `./package.sh --notarize` from a reviewed checkout. This submits a signed app archive and then the signed disk image to Apple. The script attaches both tickets for offline verification and checks both artifacts with Gatekeeper. A successful run writes the disk image and checksum under `.build/notarized/`. Check the exit status before publishing. The ordinary `./package.sh` command still creates a local ad hoc build.
+
+Publish the verified disk image and its checksum together as a new version. Update the release notes and signing status in the README and this file at that time.
