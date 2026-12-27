@@ -30,7 +30,7 @@ Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fi
 
 Left alone, Finnegan cruises, hovers, takes breaks and visits Caldas. He can investigate a toy or a wet paw, startle at a sneeze or settle near the sleeping kitten. Each pet chooses what to do next based on movement, distance and what the other pet is doing.
 
-Finnegan swims across the same desktop as Caldas. There’s no tank window. Both pets let clicks through. Uncheck **Finnegan → Show Finnegan** to keep just Caldas. The app saves that choice. **Cat Size** scales both pets. Reduce Motion holds Finnegan still and disables his swimming commands.
+Finnegan swims across the same desktop as Caldas. There’s no tank window. Both pets let clicks through. Choose **Hide Finnegan** in the cat menu to keep just Caldas. Choose **Show Finnegan** to bring him back. The app remembers your choice. **Cat Size** scales both pets. Reduce Motion holds Finnegan still and disables his swimming commands.
 
 ## Let Caldas explore
 

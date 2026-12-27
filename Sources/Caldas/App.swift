@@ -430,7 +430,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private enum FishChoice: String, CaseIterable {
-        case enabled = "Show Finnegan"
         case visit = "Visit Caldas"
         case circle = "Swim Around Caldas"
         case display = "Flare Fins"
@@ -443,7 +442,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         list.autoenablesItems = false
         menu.addItem(withTitle: "Finnegan", action: nil, keyEquivalent: "").submenu = list
         for (i, choice) in FishChoice.allCases.enumerated() {
-            if choice == .visit { list.addItem(.separator()) }
             let item = list.addItem(
                 withTitle: choice.rawValue, action: #selector(fishAction(_:)), keyEquivalent: "")
             item.target = self
@@ -451,25 +449,29 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func fishAction(_ item: NSMenuItem) {
-        guard FishChoice.allCases.indices.contains(item.tag) else { return }
-        let choice = FishChoice.allCases[item.tag]
-        if choice == .enabled {
-            showFish.toggle()
-            UserDefaults.standard.set(!showFish, forKey: "hideFinnegan")
-            if !showFish {
-                fishPanel?.orderOut(nil)
-                fishPanel = nil
-                fishView = nil
-                fish = Finnegan()
-                motion.encounter = nil
-                return
-            }
+    private var fishVisibilityTitle: String {
+        showFish ? "Hide Finnegan" : "Show Finnegan"
+    }
+
+    @objc private func toggleFinnegan() {
+        if showFish {
+            showFish = false
+            fishPanel?.orderOut(nil)
+            fishPanel = nil
+            fishView = nil
+            fish = Finnegan()
+            motion.encounter = nil
+        } else {
+            showFish = true
             prepareFish()
         }
+        UserDefaults.standard.set(!showFish, forKey: "hideFinnegan")
+    }
+
+    @objc private func fishAction(_ item: NSMenuItem) {
+        guard showFish, FishChoice.allCases.indices.contains(item.tag) else { return }
         if hidden { toggle() }
-        switch choice {
-        case .enabled: break
+        switch FishChoice.allCases[item.tag] {
         case .visit: fish.request(.visit)
         case .circle: fish.request(.circle)
         case .display: fish.request(.display)
@@ -507,6 +509,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         visibility.target = self
         menu.addItem(visibility)
+        menu.addItem(withTitle: fishVisibilityTitle, action: #selector(toggleFinnegan), keyEquivalent: "").target =
+            self
         let sizeItem = menu.addItem(withTitle: "Cat Size", action: nil, keyEquivalent: "")
         sizeItem.submenu = sizes
         for (i, title) in ["Tiny", "Small", "Medium", "Large"].enumerated() {
@@ -545,9 +549,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menuOpen = true
         desktop.pause(true)
-        if let list = menu.item(withTitle: "Finnegan")?.submenu {
-            list.items.first?.state = showFish ? .on : .off
-            for item in list.items.dropFirst() where item.action != nil { item.isEnabled = showFish && !reduced }
+        if let command = menu.items.first(where: { $0.action == #selector(toggleFinnegan) }) {
+            command.title = fishVisibilityTitle
+            command.isHidden = hidden
+        }
+        if let fishMenu = menu.item(withTitle: "Finnegan") {
+            fishMenu.isHidden = !showFish
+            for item in fishMenu.submenu?.items ?? [] { item.isEnabled = !reduced }
         }
         visibility.title =
             hidden ? (showFish ? "Show Both Pets" : "Show Caldas") : (showFish ? "Hide Both Pets" : "Hide Caldas")
@@ -566,7 +574,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.item(withTitle: "Clean Up Everything")?.isEnabled = desktop.hasMarks
         menu.item(at: 0)?.title = visibility.title
         menu.item(withTitle: "Cat Sounds")?.state = sounds.enabled ? .on : .off
-        for item in menu.item(at: 1)?.submenu?.items ?? [] {
+        for item in menu.item(withTitle: "Cat Size")?.submenu?.items ?? [] {
             item.state = item.tag == selection ? .on : .off
         }
     }
