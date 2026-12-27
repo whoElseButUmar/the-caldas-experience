@@ -12,3 +12,5 @@ swiftc -sanitize=address "${core[@]}" Sources/Caldas/Ledges.swift Tools/WanderCh
 .build/wander-asan
 swiftc -sanitize=address "${core[@]}" Tools/FinneganChecks.swift -o .build/finnegan-asan
 .build/finnegan-asan
+swiftc -sanitize=address "${core[@]}" Sources/Caldas/Company.swift Tools/CompanyChecks.swift -o .build/company-asan
+.build/company-asan

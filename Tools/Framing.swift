@@ -38,11 +38,11 @@ import AppKit
         print(fishCount, "fish frames without edge contact")
         var count = 0
         var clipped = 0
-        func check(_ p: Pose, _ title: String) {
+        func check(_ p: Pose, _ title: String, partner: CompanionDraw? = nil) {
             autoreleasepool {
                 let w = 456
                 let h = 252
-                let frame = r.snapshot(p, width: w, height: h)
+                let frame = r.snapshot(p, width: w, height: h, companion: partner)
                 let data = frame.dataProvider!.data!
                 defer { withExtendedLifetime(data) {} }
                 let pixels = CFDataGetBytePtr(data)!
@@ -60,6 +60,26 @@ import AppKit
                 count += 1
             }
         }
+        for scene in Routine.allCases {
+            var pair = Rehearsal()
+            pair.stage(scene)
+            for frame in 0..<(scene == .moonlight ? 8100 : 1200) {
+                pair.advance(1 / 30)
+                guard let m = pair.cats.meeting else { break }
+                if frame % 6 != 0 || m.waitingAlone { continue }
+                let her = pair.cats.herMotion
+                let dx = Float(her.feet.x - pair.cat.feet.x) / 40
+                if m.shareCanvas && abs(dx) < 2.5 {
+                    check(
+                        pair.cat.pose, scene.rawValue + " " + String(frame),
+                        partner: CompanionDraw(pose: her.pose, separation: dx))
+                } else {
+                    check(her.pose, scene.rawValue + " " + String(frame))
+                }
+            }
+        }
+        precondition(clipped == 0, "A kitten touched the panel edge")
+        print(count, "shared and solo Amélia frames with no clipping")
         for sign: Float in [-1, 1] {
             for pitch: Float in [-0.53, 0, 0.253] {
                 for jaw: Float in [0, 0.55, 1] {

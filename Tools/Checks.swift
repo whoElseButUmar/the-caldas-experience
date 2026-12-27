@@ -48,6 +48,108 @@ import simd
         precondition(front < hind && jumps[front].jump < 0.1)
     }
 
+    private static func checkPawPlacement(frames: inout Int) {
+        // Measure planted paws in world space. A planted paw must cancel the
+        // body's travel, even as the hips gather and the shoulder blades slide.
+        for speed in [68.0, 196.0, 468.0] {
+            var runner = Motion(spontaneous: false)
+            let field = CGRect(x: 0, y: 0, width: 6000, height: 1000)
+            var prints = [Float?](repeating: nil, count: 4)
+            var forePrint = [Float?](repeating: nil, count: 2)
+            var matched = 0
+            var plants = 0
+            var minSpan: Float = 10
+            var maxSpan: Float = 0
+            var reach: Float = 0
+            var scapula: Float = 0
+            for i in 0..<300 {
+                let t = Double(i) / 60
+                frames += 1
+                runner.update(
+                    pointer: CGPoint(x: 400 + speed * t, y: 480), frame: field, scale: 1, time: t, reduced: false)
+                if i < 60 { continue }
+                let bones = runner.pose.skeleton()
+                let span = bones[Part.bib.rawValue].columns.3.x - bones[Part.hip.rawValue].columns.3.x
+                minSpan = min(minSpan, span)
+                maxSpan = max(maxSpan, span)
+                let left = bones[Part.armL.rawValue].columns.0
+                let right = bones[Part.armR.rawValue].columns.0
+                scapula = max(scapula, abs(left.z - right.z))
+                let paws: [Part] = [.pawL, .pawR, .footL, .footR]
+                for (index, paw) in paws.enumerated() {
+                    let center = bones[paw.rawValue].columns.3
+                    reach = max(reach, center.x)
+                    if center.y > 0.13401 {
+                        prints[index] = nil
+                        continue
+                    }
+                    let x = Float(runner.feet.x) / 40 + center.x
+                    if let first = prints[index] {
+                        precondition(abs(x - first) < 0.015, "Sliding paw at \(speed) pt/s")
+                    } else {
+                        plants += 1
+                        prints[index] = x
+                        if i == 60 { continue }
+                        if index < 2 {
+                            forePrint[index] = x
+                        } else if speed == 68, let track = forePrint[index - 2] {
+                            precondition(abs(track - x) < 0.105, "Hind print missed by \(track-x) at \(i)")
+                            matched += 1
+                        }
+                    }
+                }
+            }
+            precondition(plants >= 12)
+            if speed == 68 { precondition(matched >= 5 && scapula > 0.31) }
+            if speed == 468 { precondition(maxSpan - minSpan > 0.55 && reach > 1.71) }
+        }
+    }
+
+    private static func checkDynamics() {
+        // Check the physical response at both idle and active update rates.
+        for frequency: Float in [30, 60, 120] {
+            var d = Dynamics()
+            var compression: Float = 0
+            var swing: Float = 0
+            for frame in 0...Int(3 * frequency) {
+                let seconds = Float(frame) / frequency
+                let rise = limit((seconds - 0.31) / 0.58)
+                var p = Pose(
+                    t: seconds, yaw: ease((seconds - 0.4) * 4) * 1.42,
+                    jump: 4 * rise * (1 - rise), sit: 0)
+                d.update(&p, speed: 0, dt: 1 / frequency)
+                let chain = p.tailJoints
+                precondition(chain.count == tailCount + 1)
+                precondition(length(chain[0] - (p.pelvis + V(0.1, 0.102, -0.334))) < 0.0001)
+                for j in 1...tailCount {
+                    precondition(abs(length(chain[j] - chain[j - 1]) - Dynamics.segment) < 0.0001)
+                    precondition(chain[j].y + 0.59 * p.jump > 0.15)
+                }
+                if seconds > 0.875 { compression = max(compression, p.load) }
+                swing = max(swing, length(p.earSwing), length(p.pendulum))
+                if seconds > 2.45 { precondition(abs(p.load) + abs(p.nod) + length(p.earSwing) < 0.003) }
+            }
+            precondition(compression > 0.018 && swing > 0.07)
+        }
+        let closed = Pose()
+        let open = Pose(mouth: 1)
+        let pivot = V(0, -0.191, 0.233)
+        precondition(length(point(open.jawHinge, pivot) - pivot) < 0.00001)
+        precondition(open.bitePoint.y < closed.bitePoint.y - 0.06)
+        for sign: Float in [-1, 1] {
+            let sitting = Pose(yaw: sign * 1.57, pitch: -0.53)
+            let bones = sitting.skeleton()
+            let head = bones[Part.head.rawValue]
+            let chin = bones[Part.chin.rawValue]
+            let tip = point(head, V(0, -0.215, 0.723))
+            let jaw = point(chin, V(0, 0, 0.143))
+            precondition(abs(tip.x - jaw.x) < 0.071)
+            precondition(bones[Part.bib.rawValue].columns.3.y > 1.5)
+            precondition(
+                abs(length(head.columns.0) - length(open.skeleton()[Part.head.rawValue].columns.0)) < 0.0001)
+        }
+    }
+
     static func main() throws {
         for fps in [30, 60, 120] { checkGestures(at: fps) }
         let model = Model()
@@ -208,60 +310,7 @@ import simd
             default: precondition(steps > 6 && airborne > 5)
             }
         }
-        // Measure planted paws in world space. A planted paw must cancel the
-        // body's travel, even as the hips gather and the shoulder blades slide.
-        for speed in [68.0, 196.0, 468.0] {
-            var runner = Motion(spontaneous: false)
-            let field = CGRect(x: 0, y: 0, width: 6000, height: 1000)
-            var prints = [Float?](repeating: nil, count: 4)
-            var forePrint = [Float?](repeating: nil, count: 2)
-            var matched = 0
-            var plants = 0
-            var minSpan: Float = 10
-            var maxSpan: Float = 0
-            var reach: Float = 0
-            var scapula: Float = 0
-            for i in 0..<300 {
-                let t = Double(i) / 60
-                frames += 1
-                runner.update(
-                    pointer: CGPoint(x: 400 + speed * t, y: 480), frame: field, scale: 1, time: t, reduced: false)
-                if i < 60 { continue }
-                let bones = runner.pose.skeleton()
-                let span = bones[Part.bib.rawValue].columns.3.x - bones[Part.hip.rawValue].columns.3.x
-                minSpan = min(minSpan, span)
-                maxSpan = max(maxSpan, span)
-                let left = bones[Part.armL.rawValue].columns.0
-                let right = bones[Part.armR.rawValue].columns.0
-                scapula = max(scapula, abs(left.z - right.z))
-                let paws: [Part] = [.pawL, .pawR, .footL, .footR]
-                for (index, paw) in paws.enumerated() {
-                    let center = bones[paw.rawValue].columns.3
-                    reach = max(reach, center.x)
-                    if center.y > 0.13401 {
-                        prints[index] = nil
-                        continue
-                    }
-                    let x = Float(runner.feet.x) / 40 + center.x
-                    if let first = prints[index] {
-                        precondition(abs(x - first) < 0.015, "Sliding paw at \(speed) pt/s")
-                    } else {
-                        plants += 1
-                        prints[index] = x
-                        if i == 60 { continue }
-                        if index < 2 {
-                            forePrint[index] = x
-                        } else if speed == 68, let track = forePrint[index - 2] {
-                            precondition(abs(track - x) < 0.105, "Hind print missed by \(track-x) at \(i)")
-                            matched += 1
-                        }
-                    }
-                }
-            }
-            precondition(plants >= 12)
-            if speed == 68 { precondition(matched >= 5 && scapula > 0.31) }
-            if speed == 468 { precondition(maxSpan - minSpan > 0.55 && reach > 1.71) }
-        }
+        checkPawPlacement(frames: &frames)
         m = Motion(spontaneous: false)
         // A stopped pointer must not trigger a skid mid-stride.
         advance(200, 410, 120)
@@ -331,48 +380,7 @@ import simd
         precondition(m.antic == .nibble)
         m.update(pointer: .zero, frame: region, scale: 1, time: t + 0.017, reduced: true)
         precondition(m.antic == nil && m.pose.mouth == 0)
-        // Check the physical response at both idle and active update rates.
-        for frequency: Float in [30, 60, 120] {
-            var d = Dynamics()
-            var compression: Float = 0
-            var swing: Float = 0
-            for frame in 0...Int(3 * frequency) {
-                let seconds = Float(frame) / frequency
-                let rise = limit((seconds - 0.31) / 0.58)
-                var p = Pose(
-                    t: seconds, yaw: ease((seconds - 0.4) * 4) * 1.42,
-                    jump: 4 * rise * (1 - rise), sit: 0)
-                d.update(&p, speed: 0, dt: 1 / frequency)
-                let chain = p.tailJoints
-                precondition(chain.count == tailCount + 1)
-                precondition(length(chain[0] - (p.pelvis + V(0.1, 0.102, -0.334))) < 0.0001)
-                for j in 1...tailCount {
-                    precondition(abs(length(chain[j] - chain[j - 1]) - Dynamics.segment) < 0.0001)
-                    precondition(chain[j].y + 0.59 * p.jump > 0.15)
-                }
-                if seconds > 0.875 { compression = max(compression, p.load) }
-                swing = max(swing, length(p.earSwing), length(p.pendulum))
-                if seconds > 2.45 { precondition(abs(p.load) + abs(p.nod) + length(p.earSwing) < 0.003) }
-            }
-            precondition(compression > 0.018 && swing > 0.07)
-        }
-        let closed = Pose()
-        let open = Pose(mouth: 1)
-        let pivot = V(0, -0.191, 0.233)
-        precondition(length(point(open.jawHinge, pivot) - pivot) < 0.00001)
-        precondition(open.bitePoint.y < closed.bitePoint.y - 0.06)
-        for sign: Float in [-1, 1] {
-            let sitting = Pose(yaw: sign * 1.57, pitch: -0.53)
-            let bones = sitting.skeleton()
-            let head = bones[Part.head.rawValue]
-            let chin = bones[Part.chin.rawValue]
-            let tip = point(head, V(0, -0.215, 0.723))
-            let jaw = point(chin, V(0, 0, 0.143))
-            precondition(abs(tip.x - jaw.x) < 0.071)
-            precondition(bones[Part.bib.rawValue].columns.3.y > 1.5)
-            precondition(
-                abs(length(head.columns.0) - length(open.skeleton()[Part.head.rawValue].columns.0)) < 0.0001)
-        }
+        checkDynamics()
         print(
             "Tested \(frames) updates, \(layouts.count) layouts, \(Play.allCases.count) actions, \(spontaneous.count) antics and \(seen.count) behaviors."
         )

@@ -16,6 +16,7 @@ struct Dynamics {
     private var shoulders = Spring(), head = Spring(), left = Spring(), right = Spring()
     private var sway = Spring(), bounce = Spring(), trail = Spring()
     private var lastYaw: Float = 0, lastPitch: Float = 0, lastHeight: Float = 0
+    private var silk = Spring()
     private var speed: Float = 0, vertical: Float = 0
     private var tail = [V](), velocity = [V]()
     private var directions = [V](repeating: .zero, count: tailCount)
@@ -55,10 +56,16 @@ struct Dynamics {
             let flop = 0.009 * pitch + 0.035 * fall
             left.step(flop + 0.018 * turn, h, 38, 0.39)
             right.step(flop - 0.018 * turn, h, 36, 0.41)
+            if p.amelia || p.bowInMouth {
+                let beat = p.moving * 0.155 * sin(p.phase * 2 - 0.43)
+                let wind = 0.031 * turn - 0.071 * fall + 0.018 * pitch
+                silk.step(beat + wind + p.flick + right.value, h, 23, 0.37)
+            }
         }
         p.pendulum = V(
             limit(sway.value, -0.19, 0.19), limit(bounce.value, -0.132, 0.132), limit(trail.value, -0.2, 0.2))
         p.earSwing = SIMD2(limit(left.value, -0.19, 0.19), limit(right.value, -0.19, 0.19))
+        p.ribbonSwing = limit(silk.value, -0.56, 0.56)
         p.nod = limit(head.value, -0.112, 0.112)
         p.load = limit(shoulders.value, -0.046, 0.112)
         let base = p.pelvis + V(0.1, 0.102, -0.334)

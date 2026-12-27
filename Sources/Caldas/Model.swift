@@ -45,6 +45,7 @@ enum Part: Int, CaseIterable {
     case armL, armR, wristL, wristR, pawL, pawR, thighL, thighR, ankleL, ankleR, footL, footR
     case string, ball, feather, treat, butterflyL, butterflyR, light
     case hockL, hockR, poop, scratchL, scratchR
+    case bow, ribbonL, ribbonR
 }
 let tailCount = 16
 let tailIndex = Part.allCases.count
@@ -191,6 +192,45 @@ final class Model {
         head()
         body()
         accessories()
+        ribbon()
+    }
+
+    // Each loop folds back under the knot. The two free ends have a
+    // V-shaped cut and separate pivots so they can trail the ear.
+    private func ribbon() {
+        let silk = V(0.967, 0.667, 0.633)
+        func fabric(_ part: Part, _ side: Float, _ shape: (Float, Float) -> V) {
+            surface(part.rawValue, 28, 32, 0, material: 6) { u, v in
+                let x = u * 2 - 1
+                let point = shape(x, v)
+                let tangent = shape(x + 0.001, v) - shape(x - 0.001, v)
+                let length = shape(x, v + 0.001) - shape(x, v - 0.001)
+                let normal = norm(cross(tangent, length) * (side * 1_000_000))
+                let seam = bell((abs(x) - 0.93) * 32)
+                let dye = silk * (0.73 + 0.26 * ease(v * 5) - 0.083 * seam)
+                return (point, normal, Coat(blend(dye, V(1, 0.87, 0.786), ease((abs(x) - 0.94) * 18))))
+            }
+        }
+        for sign: Float in [-1, 1] {
+            fabric(.bow, sign) { x, v in
+                let a = Float.pi * v
+                let spread = sin(a)
+                let q = 0.02 + 0.207 * spread
+                let width = 0.038 + 0.047 * spread
+                let pleat = 0.016 * cos(5.1 * x) * (1 - spread)
+                let z = 0.047 * sin(2 * a) + pleat + 0.021 * (1 - x * x)
+                return V(sign * (q - 0.033 * x * spread), 0.042 * spread + width * x, z)
+            }
+            fabric(sign < 0 ? .ribbonL : .ribbonR, sign) { x, v in
+                let t = v * (1 - 0.19 * (1 - abs(x)) * v)
+                let across = x * (0.035 + 0.032 * t)
+                let drop = 0.263 + sign * 0.018
+                let z = -0.034 + 0.115 * t + 0.024 * sin(t * 5 + 0.55 * sign) + 0.011 * cos(x * 3.7 + 2 * t)
+                return V(sign * (0.154 * t + across), -drop * t + 0.057 * t * t + 0.65 * across, z)
+            }
+        }
+        solid(.bow, V(0, 0, 0.038), V(0.047, 0.052, 0.041), silk, 6)
+        solid(.bow, V(0, 0, 0.042), V(0.034, 0.055, 0.041), silk * 0.96, 6)
     }
 
     // The same nose bridge, eye sockets and cheek pads shape the skull and its coat.

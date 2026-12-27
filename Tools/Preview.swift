@@ -359,6 +359,11 @@ struct Preview {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
         let renderer = try Renderer()
+        if CommandLine.arguments.contains("--kittens") {
+            guard url.pathExtension == "mp4" else { throw ExportError.path }
+            try kittens(url, renderer)
+            return
+        }
         var animation = Performance()
         let portrait = animation.portrait(0.11).photo(renderer, Studio.backdrop(1280, 1024, portrait: true))
         let png = url.deletingPathExtension().appendingPathExtension("png")
@@ -462,5 +467,91 @@ struct Preview {
             throw ExportError.path
         }
         try data.write(to: path, options: .atomic)
+    }
+}
+
+extension Preview {
+    // Rehearse selected meetings with the live rigs. Skip the long wait
+    // before Amélia approaches the sleeping kitten.
+    static func kittens(_ url: URL, _ r: Renderer) throws {
+        let width = 960
+        let height = 600
+        let bg = Studio.backdrop(width, height, portrait: true)
+        func photo(_ world: Rehearsal, zoom: CGFloat = 1.9, center: CGFloat? = nil) -> CGImage {
+            let unit = CGFloat(height) / (2 * zoom)
+            let middle = center ?? world.frame.midX
+            let cam = Camera()
+            return raster(width, height) { c in
+                c.draw(bg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                let cFeet = world.cat.feet
+                let aFeet = world.cats.herMotion.feet
+                let dist = Float((aFeet.x - cFeet.x) / 40)
+                if let m = world.cats.meeting, m.shareCanvas && abs(dist) < 2.5 {
+                    let image = r.snapshot(
+                        world.cat.pose, width: 1520, height: 840, camera: cam,
+                        companion: CompanionDraw(pose: world.cats.herMotion.pose, separation: dist))
+                    let x = CGFloat(width) / 2 + unit * ((cFeet.x + aFeet.x) / 2 - middle) / 40
+                    let y = CGFloat(height) * 0.17 + unit * (cFeet.y - world.floor.y) / 40
+                    c.draw(
+                        image,
+                        in: CGRect(x: x - unit * 3.8, y: y - unit * 0.61, width: unit * 7.6, height: unit * 4.2))
+                    return
+                }
+                var cats = [world.cat, world.cats.herMotion]
+                if world.cats.meeting?.behind == true { cats.reverse() }
+                for cat in cats {
+                    let x = CGFloat(width) / 2 + unit * (cat.feet.x - middle) / 40
+                    let y = CGFloat(height) * 0.17 + unit * (cat.feet.y - world.floor.y) / 40
+                    let u = unit * (cat.pose.amelia ? 0.923 : 1)
+                    let image = r.snapshot(cat.pose, width: 1520, height: 840, camera: cam)
+                    c.interpolationQuality = .high
+                    c.draw(image, in: CGRect(x: x - u * 3.8, y: y - u * 0.61, width: u * 7.6, height: u * 4.2))
+                }
+            }
+        }
+
+        var portrait = Performance().portrait(0.11)
+        portrait.pose.amelia = true
+        portrait.pose.tilt = 0.282
+        let base = url.deletingLastPathComponent()
+        try save(
+            portrait.photo(r, Studio.backdrop(1280, 1024, portrait: true)),
+            base.appendingPathComponent("Amelia.png"))
+        let movie = try Movie(url, width, height, 30)
+        var index = 0
+        let takes: [(Routine, Double)] = [
+            (.kiss, 5.4), (.ears, 5.6), (.bow, 10), (.moonlight, 21.6), (.nest, 10.2),
+        ]
+        for (scene, duration) in takes {
+            var w = Rehearsal()
+            w.stage(scene)
+            while let m = w.cats.meeting, scene == .moonlight ? m.circles == 0 : !m.settled, w.clock < 250 {
+                w.advance(1 / 30)
+            }
+            var middle = w.frame.midX
+            for j in 0..<Int(duration * 30) {
+                try autoreleasepool {
+                    let time = Float(j) / 30
+                    let zoom: CGFloat
+                    if scene == .bow {
+                        middle += ((w.cat.feet.x + w.cats.herMotion.feet.x) / 2 - middle) * 0.18
+                        zoom = 2.03 + 2.61 * CGFloat(window(time, 0.46, 10.34, 1.29))
+                    } else if scene == .nest {
+                        zoom = 1.92 - 0.295 * CGFloat(ease((time - 0.44) / 3.04))
+                    } else {
+                        if scene == .moonlight { middle = w.frame.midX - 23 }
+                        zoom = scene == .moonlight ? 1.95 : 1.94
+                    }
+                    let image = photo(w, zoom: zoom, center: middle)
+                    if scene == .nest && j == 185 {
+                        try save(image, base.appendingPathComponent("Caldas-and-Amelia.png"))
+                    }
+                    try movie.append(image, index: index)
+                    index += 1
+                    w.advance(1 / 30)
+                }
+            }
+        }
+        try movie.finish()
     }
 }

@@ -2,10 +2,9 @@ import AppKit
 
 final class CompanionView: NSView {
     private let canvas = CAMetalLayer()
-    private var renderer: Renderer?
+    private(set) var renderer: Renderer?
 
-    func prepare() throws {
-        let engine = try Renderer()
+    func prepare(_ engine: Renderer) {
         renderer = engine
         wantsLayer = true
         canvas.device = engine.gpu
@@ -19,7 +18,7 @@ final class CompanionView: NSView {
         layer?.addSublayer(canvas)
     }
 
-    func render(_ pose: Pose) {
+    func render(_ pose: Pose, partner: CompanionDraw?) {
         if canvas.frame != bounds {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -33,7 +32,13 @@ final class CompanionView: NSView {
             CATransaction.commit()
         }
         guard let renderer, let frame = canvas.nextDrawable() else { return }
-        renderer.draw(pose, to: frame.texture, panelWidth: bounds.width, drawable: frame)
+        // Both panels use identical texture dimensions, so consecutive draws
+        // reuse the same depth, color and antialiasing buffers on one queue.
+        let scale: Float = pose.amelia ? 0.923 : 1
+        let camera = Camera(halfWidth: 3.8 / scale, halfHeight: 2.1 / scale, center: 1.49 / scale)
+        renderer.draw(
+            pose, to: frame.texture, camera: camera, panelWidth: bounds.width * CGFloat(scale), companion: partner,
+            drawable: frame)
     }
 }
 
@@ -41,6 +46,13 @@ final class CompanionView: NSView {
 @MainActor
 final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var catPanel: CompanionPanel?
+    private var ameliaPanel: CompanionPanel?
+    private var company = Company(defaults: .standard)
+    private var lastAmelia: Double = 0
+    private var behind = false
+    private var wantsAmelia = !UserDefaults.standard.bool(forKey: "hideAmelia")
+    private var midnight = false
+    private var checkHour: Double = 0
     private var showCat: Bool { catPanel != nil }
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let sizes = NSMenu()
@@ -72,8 +84,33 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func prepareCat() throws {
         let view = CompanionView(frame: NSRect(x: 0, y: 0, width: 304, height: 168))
-        try view.prepare()
+        view.prepare(try Renderer())
         catPanel = CompanionPanel(view: view)
+        if wantsAmelia { prepareAmelia() }
+    }
+
+    private func prepareAmelia() {
+        guard let renderer = (catPanel?.contentView as? CompanionView)?.renderer else { return }
+        let view = CompanionView(frame: NSRect(x: 0, y: 0, width: 304, height: 168))
+        view.prepare(renderer)
+        ameliaPanel = CompanionPanel(view: view)
+        company = Company(defaults: .standard)
+        lastAmelia = 0
+        behind = false
+    }
+
+    @objc private func toggleAmelia() {
+        wantsAmelia.toggle()
+        UserDefaults.standard.set(!wantsAmelia, forKey: "hideAmelia")
+        if wantsAmelia {
+            prepareAmelia()
+        } else {
+            ameliaPanel?.orderOut(nil)
+            ameliaPanel = nil
+            company.interrupt()
+            sounds.stop()
+        }
+        lastPaint = 0
     }
 
     private func prepareFish() {
@@ -162,18 +199,22 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastPaint = 0
         lastSwim = 0
         reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if reduced { company.interrupt() }
+        lastAmelia = 0
     }
 
     private func start() {
         guard !sleeping, !hidden, clock == nil else { return }
         monitorScroll()
         fish = Finnegan()
+        company = Company(defaults: .standard)
         lastSwim = 0
         motion = Motion()
         wander = Wander()
         nextScan = 0
         if showCat { desktop.restart() }
         lastPaint = 0
+        lastAmelia = 0
         tick()
         catPanel?.orderFrontRegardless()
     }
@@ -200,6 +241,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         desktop.pause(true)
         sounds.stop()
         fishPanel?.orderOut(nil)
+        ameliaPanel?.orderOut(nil)
         catPanel?.orderOut(nil)
     }
 
@@ -227,7 +269,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func scanWindows(on screen: NSScreen, now: TimeInterval) {
         guard !scanningWindows, let primary = screens.first else { return }
         scanningWindows = true
-        nextScan = now + (wander.needsFrequentScan ? 0.18 : 1.8)
+        let frequent = wander.needsFrequentScan || (ameliaPanel != nil && company.herWalk.needsFrequentScan)
+        nextScan = now + (frequent ? 0.18 : 1.8)
         let top = primary.frame.maxY
         let frame = screen.visibleFrame
         let scale = scales[selection]
@@ -275,51 +318,131 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let inspect = NSEvent.modifierFlags.contains(.shift)
         let near = abs(pt.x - motion.feet.x) < 99 * s && (-15 * s...134 * s).contains(pt.y - motion.feet.y)
         let interact = !menuOpen && !desktop.cleaning && !wander.inFlight && screen.frame.contains(pt)
-        let pet = follows ? hold : interact && hold && (near || inspect)
-        let tap = follows ? down : interact && near && down
+        let together = ameliaPanel != nil
+        let herFeet = company.herMotion.feet
+        let herDistance = hypot(pt.x - herFeet.x, pt.y - herFeet.y - 49 * s)
+        let hisDistance = hypot(pt.x - motion.feet.x, pt.y - motion.feet.y - 53 * s)
+        let chooseHer =
+            together && !follows && !menuOpen && !desktop.cleaning && !company.herWalk.inFlight
+            && herDistance < 74 * s && herDistance < hisDistance
+        let pet = follows ? hold : interact && hold && (near || inspect) && !chooseHer
+        let tap = follows ? down : interact && near && down && !chooseHer
+        var plans = Invitations()
+        if together && !reduced {
+            if now >= checkHour {
+                midnight = Calendar.current.component(.hour, from: Date()) == 0
+                checkHour = now + 45
+            }
+            plans = company.plan(
+                now: now, frame: screen.visibleFrame, scale: s, ledges: ledges, pointer: pt,
+                cat: motion, walk: wander, fish: showFish ? fish : nil, petHim: pet, petHer: chooseHer && hold,
+                unavailable: follows || reduced || down && (tap || chooseHer) || desktop.cleaning,
+                midnight: midnight)
+        }
         var route: WanderStep?
         if !follows {
-            if !reduced && !menuOpen && !wander.sleeping && now >= nextScan {
+            if !reduced && !menuOpen && (!wander.sleeping || together) && now >= nextScan {
                 scanWindows(on: screen, now: now)
             }
-            if !pet && !tap && !reduced && motion.action == nil && motion.antic == nil {
+            if plans.his == nil && !pet && !tap && !reduced && motion.action == nil && motion.antic == nil {
                 wander.notice(motion.encounter, now: now)
             }
             let scanning = wander.needsFrequentScan
             route = wander.update(
                 frame: screen.visibleFrame, scale: s, ledges: ledges, now: now,
-                busy: motion.action != nil || motion.antic != nil, touching: pet || tap, reduced: reduced)
+                busy: motion.action != nil || motion.antic != nil, touching: pet || tap, reduced: reduced,
+                meeting: plans.his)
             if !scanning && wander.needsFrequentScan { nextScan = 0 }
         }
         motion.update(
             pointer: pt, frame: screen.visibleFrame, scale: s, time: now,
-            reduced: reduced, down: tap, hold: pet, inspect: inspect, route: route)
+            reduced: reduced, down: tap, hold: pet, inspect: inspect, route: route,
+            gesture: plans.gesture(forHer: false, at: motion.feet))
+        var activeAmelia = false
+        if together {
+            let scanning = company.herWalk.needsFrequentScan
+            let path = company.herWalk.update(
+                frame: screen.visibleFrame, scale: s, ledges: follows ? [] : ledges, now: now,
+                busy: company.herMotion.antic != nil && plans.hers == nil,
+                touching: chooseHer && (hold || down), reduced: reduced, meeting: plans.hers)
+            if !scanning && company.herWalk.needsFrequentScan { nextScan = 0 }
+            company.herMotion.allowsMoreMesses = false
+            company.herMotion.update(
+                pointer: pt, frame: screen.visibleFrame, scale: s, time: now, reduced: reduced,
+                down: chooseHer && down, hold: chooseHer && hold, inspect: inspect, route: path,
+                gesture: plans.gesture(forHer: true, at: herFeet))
+            activeAmelia = path.active || company.herMotion.antic != nil || chooseHer
+            if chooseHer { sounds.respond(company.herMotion.state, action: nil, time: now) }
+        }
         sounds.respond(motion.state, action: motion.action, time: now)
         let pose = desktop.record(motion, scale: s, screen: screen.visibleFrame)
+        let napping =
+            plans.shared.map { $0.scene.sleep && $0.elapsed > 5 && $0.scene != .kick && $0.scene != .stretch }
+            ?? false
         let fast =
-            route?.active == true || desktop.cleaning || motion.idle < 0.64 || motion.pose.run > 0.01
-            || motion.action != nil
-            || motion.antic != nil || motion.state == .stretching
-            || motion.state == .yawning || motion.state == .washing || motion.state == .pouncing
-        let activeRate: CGFloat = fast ? (conserve ? 30 : 60) : (conserve ? 15 : 30)
+            !napping
+            && (activeAmelia || plans.shared != nil && plans.shared?.waitingAlone == false || route?.active == true
+                || desktop.cleaning || motion.idle < 0.64 || motion.pose.run > 0.01
+                || motion.action != nil
+                || motion.antic != nil || motion.state == .stretching
+                || motion.state == .yawning || motion.state == .washing || motion.state == .pouncing)
+        let asleepAlone = plans.shared?.arriving == true && plans.shared?.waitingAlone == true
+        let activeRate: CGFloat =
+            fast && (!asleepAlone || activeAmelia) ? (conserve ? 30 : 60) : (conserve && !showFish ? 15 : 30)
         setRate(activeRate)
         swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
+        var origin = motion.feet
+        var partner: CompanionDraw?
+        if let other = ameliaPanel, let view = other.contentView as? CompanionView {
+            let her = company.herMotion
+            let dx = Float((her.feet.x - motion.feet.x) / (40 * s))
+            if let m = plans.shared,
+                m.shareCanvas && abs(dx) < 2.5 && abs(her.feet.y - motion.feet.y) < s
+            {
+                origin.x = (motion.feet.x + her.feet.x) / 2
+                partner = CompanionDraw(pose: her.pose, separation: dx)
+                if other.isVisible { other.orderOut(nil) }
+                lastAmelia = 0
+            } else {
+                let back = plans.shared?.behind == true
+                if !other.isVisible || back != behind {
+                    behind = back
+                    other.order(back ? .below : .above, relativeTo: panel.windowNumber)
+                }
+                let herRate: Double = napping || her.state == .asleep ? 8 : Double(activeRate)
+                drawCat(
+                    other, view, her.feet, her.pose, screen, s, now, rate: herRate, refresh: false,
+                    dragging: her.state == .dragging, painted: &lastAmelia)
+            }
+        }
+        let rate: Double =
+            napping || motion.state == .asleep
+                || asleepAlone ? 8 : Double(activeRate)
+        drawCat(
+            panel, companion, origin, pose, screen, s, now, rate: rate, refresh: before != motion.state,
+            dragging: motion.state == .dragging, painted: &lastPaint, partner: partner)
+    }
+
+    private func drawCat(
+        _ panel: CompanionPanel, _ companion: CompanionView, _ feet: CGPoint,
+        _ pose: Pose, _ screen: NSScreen, _ s: CGFloat, _ now: Double, rate: Double,
+        refresh: Bool, dragging: Bool, painted: inout Double, partner: CompanionDraw? = nil
+    ) {
         let density = screen.backingScaleFactor
         func pixel(_ point: CGFloat) -> CGFloat { round(point * density) / density }
         let rect = NSRect(
-            x: pixel(motion.feet.x - 152 * s), y: pixel(motion.feet.y - 24 * s),
+            x: pixel(feet.x - 152 * s), y: pixel(feet.y - 24 * s),
             width: 304 * s, height: 168 * s)
         let changed = panel.frame != rect
         if changed { panel.setFrame(rect, display: false) }
-        let rate: Double = motion.state == .asleep ? 8 : Double(activeRate)
         // The menu hides the panel. Continue tracking so it reappears in
         // the right place, but skip the GPU work until the menu closes.
-        let needsFrame = changed || before != motion.state || (!reduced && now - lastPaint >= 0.84 / rate)
-        if !menuOpen && (needsFrame || lastPaint == 0) {
-            companion.render(pose)
-            lastPaint = now
+        let needsFrame = changed || refresh || (!reduced && now - painted >= 0.84 / rate)
+        if !menuOpen && (needsFrame || painted == 0) {
+            companion.render(pose, partner: partner)
+            painted = now
         }
-        let alpha: CGFloat = menuOpen ? 0 : (motion.state == .dragging ? 0.53 : 1)
+        let alpha: CGFloat = menuOpen ? 0 : (dragging ? 0.53 : 1)
         if panel.alphaValue != alpha { panel.alphaValue = alpha }
     }
 
@@ -328,8 +451,18 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let oldCenter = fish.center
             motion.encounter = fish.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: showCat ? motion : nil,
+                companion: ameliaPanel == nil ? nil : company.herMotion,
                 reduced: reduced)
             let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
+            if ameliaPanel != nil {
+                let f = company.herMotion.feet
+                let delta = SIMD2<Float>(Float((fish.center.x - f.x) / s), Float((fish.center.y - f.y) / s))
+                company.herMotion.encounter =
+                    hypot(delta.x, delta.y) < 267 && !reduced
+                    ? Encounter(
+                        offset: delta + fish.pose.snout, rush: fish.pose.effort, display: fish.pose.spread,
+                        curious: fish.courting) : nil
+            }
             if !showCat { setRate(reduced ? 2 : CGFloat(fps)) }
             if !menuOpen
                 && (lastSwim == 0
@@ -427,6 +560,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func moveCat(_ item: NSMenuItem) {
         guard Movement.allCases.indices.contains(item.tag) else { return }
+        company.interrupt()
         let mode = Movement.allCases[item.tag]
         if hidden { toggle() }
         let screen = display(at: NSEvent.mouseLocation)
@@ -473,7 +607,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var catVisibilityTitle: String {
-        showCat ? "Hide Caldas" : "Show Caldas"
+        if wantsAmelia { return showCat ? "Hide Kittens" : "Show Kittens" }
+        return showCat ? "Hide Caldas" : "Show Caldas"
     }
 
     @objc private func toggleCaldas() {
@@ -482,7 +617,10 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if showCat {
+            ameliaPanel?.orderOut(nil)
             catPanel?.orderOut(nil)
+            ameliaPanel = nil
+            company.interrupt()
             catPanel = nil
             sounds.stop()
             desktop.pause(true)
@@ -522,6 +660,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             fishView = nil
             fish = Finnegan()
             motion.encounter = nil
+            company.herMotion.encounter = nil
         } else {
             showFish = true
             prepareFish()
@@ -571,6 +710,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Hide Both Pets", action: #selector(toggle), keyEquivalent: "").target = self
         menu.addItem(withTitle: catVisibilityTitle, action: #selector(toggleCaldas), keyEquivalent: "").target =
             self
+        menu.addItem(withTitle: "Hide Amélia", action: #selector(toggleAmelia), keyEquivalent: "").target = self
         menu.addItem(withTitle: fishVisibilityTitle, action: #selector(toggleFinnegan), keyEquivalent: "").target =
             self
         let sizeItem = menu.addItem(withTitle: "Cat Size", action: nil, keyEquivalent: "")
@@ -618,12 +758,16 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             all.isHidden = !hidden && !(showCat && showFish)
             all.title =
                 showCat && showFish
-                ? (hidden ? "Show Both Pets" : "Hide Both Pets")
-                : (showCat ? "Show Caldas" : "Show Finnegan")
+                ? (hidden ? "Show All Pets" : "Hide All Pets")
+                : (showCat ? (wantsAmelia ? "Show Kittens" : "Show Caldas") : "Show Finnegan")
         }
         if let command = menu.items.first(where: { $0.action == #selector(toggleCaldas) }) {
             command.title = catVisibilityTitle
             command.isHidden = hidden
+        }
+        if let command = menu.items.first(where: { $0.action == #selector(toggleAmelia) }) {
+            command.title = wantsAmelia ? "Hide Amélia" : "Show Amélia"
+            command.isHidden = hidden || !showCat
         }
         if let command = menu.items.first(where: { $0.action == #selector(toggleFinnegan) }) {
             command.title = fishVisibilityTitle
@@ -662,6 +806,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuOpen = false
         desktop.pause(!showCat || hidden || sleeping)
         lastSwim = 0
+        lastAmelia = 0
         lastPaint = 0
     }
 

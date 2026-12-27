@@ -1,6 +1,6 @@
 # The Caldas Experience
 
-Caldas is a Ragdoll kitten who explores your desktop, jumps onto windows and naps by the Dock. Finnegan, a blue and red betta, swims over to see what he’s up to. Your Mac generates both 3D pets in Swift and Metal.
+Caldas and Amélia are Ragdoll kittens who explore your desktop, jump onto windows and nap by the Dock. Finnegan, a blue and red betta, swims over to see what they’re up to. Your Mac draws all three in 3D using Swift and Metal.
 
 <img src="docs/caldas.jpg" width="420" alt="Caldas, a cream Ragdoll kitten with blue eyes and a tilted head">
 
@@ -20,6 +20,18 @@ To remove it, choose **Quit The Caldas Experience** in the cat menu and move the
 
 Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over** to watch him flop onto his side. Hold Option and move the pointer slowly across his cheeks to pet him.
 
+## Meet Amélia
+
+<img src="docs/amelia.jpg" width="540" alt="Caldas rests his chin on Amélia’s head, with his gray tail curled around them both">
+
+Look for the pink bow beside Amélia’s left ear. Hold Option and stroke the kitten closest to your pointer. If you had Finnegan swimming alone before updating, choose **Show Kittens** in the cat menu.
+
+Leave **Movement → Explore Freely** on to see the kittens play together. Either kitten can invite the other to play, cuddle or nap. Sometimes the other walks away. Each develops favorite activities and a preferred side to sleep on. Reduce Motion pauses their shared routines.
+
+Watch for a longer nap. After Caldas has slept alone for a couple of minutes, Amélia may tiptoe over, circle him twice and lick his forehead before curling up beside him.
+
+Choose **Hide Amélia** to go back to Caldas and Finnegan. Choose **Show Amélia** to bring her back.
+
 ## Meet Finnegan
 
 <img src="docs/finnegan.jpg" width="540" alt="Finnegan with silver-blue scales and a flowing cobalt tail edged in red">
@@ -30,11 +42,11 @@ Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fi
 
 Left alone, Finnegan cruises, hovers, takes breaks and visits Caldas. He can investigate a toy or a wet paw, startle at a sneeze or settle near the sleeping kitten. Each pet chooses what to do next based on movement, distance and what the other pet is doing.
 
-Finnegan swims across the same desktop as Caldas. There’s no tank window. Both pets let clicks through.
+Finnegan swims across the same desktop as Caldas. There’s no tank window. All three pets let clicks through.
 
-Choose **Hide Caldas** in the cat menu to let Finnegan swim on his own. He still explores, rests and swims to the surface. Choose **Show Caldas** to bring the kitten back. To keep just Caldas, choose **Hide Finnegan**. The app remembers which pet you chose after you quit.
+Choose **Hide Kittens** to let Finnegan swim on his own. He still explores, rests and swims to the surface. If Amélia is already hidden, the command reads **Hide Caldas**. Choose **Hide Finnegan** to keep just the kittens. The app remembers these choices after you quit.
 
-**Cat Size** scales both pets. The menu calls it **Fish Size** when Finnegan swims alone. Reduce Motion holds Finnegan still and disables his swimming commands.
+**Cat Size** scales all three pets. The menu calls it **Fish Size** when Finnegan swims alone. Reduce Motion holds Finnegan still and disables his swimming commands.
 
 ## Let Caldas explore
 
@@ -102,7 +114,7 @@ Each mark uses a small transparent window that redraws only when needed. Once th
 
 Choose **Play with Caldas** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Caldas in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Stop Playing** to stop early.
 
-Opening the app again shows Caldas if you hid him. He stays on the desktop.
+If you choose **Hide All Pets**, reopening the running app brings the visible pets back. Pets you hid individually stay hidden.
 
 Cat Sounds defaults to off. It adds a purr during petting and a short chirrup for double-clicks, high fives and treats.
 
@@ -135,17 +147,18 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 
 | Command | What it does |
 | --- | --- |
-| `./check.sh` | Checks fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
+| `./check.sh` | Checks 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
 | `./render-check.sh` | Checks framing, face and jaw movement, and pixel differences from full detail at each size. |
 | `./detail-check.sh` | Alternates size-based and full-detail renders of the same poses. Reports median and 95th percentile GPU times per pet after warmup. |
 | `./benchmark.sh` | Measures Caldas’s GPU time at 1216 × 672 after a warmup. It excludes CPU work and desktop compositing. |
 | `./preview.sh` | Renders a silent 32-second movie and a slow-motion gait study in `.build`. The studio background appears only in the preview. |
+| `./preview.sh .build/Couple.mp4 --kittens` | Renders a short selection of shared routines and two stills. The movie skips the wait before Amélia joins Caldas. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
 
 ## Resource use
 
-**Cat Size** adjusts both pets automatically. At smaller sizes the renderer keeps a stable subset of the coat, adjusts hair width and simplifies short curves. Finnegan keeps more detail across the folds of his fins than along each ray. The eyes and mouth have their own meshes. Large uses full detail.
+**Cat Size** adjusts all three pets automatically. At smaller sizes the renderer keeps a stable subset of the coat, adjusts hair width and simplifies short curves. Finnegan keeps more detail across the folds of his fins than along each ray. The eyes and mouth have their own meshes. Large uses full detail.
 
 | Size | Caldas’s fur triangles | Finnegan’s total triangles |
 | --- | ---: | ---: |
@@ -154,6 +167,6 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 | Medium | 1,138,965 | 18,304 |
 | Large | 1,301,670 | 27,840 |
 
-The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. Hiding either pet individually releases that pet’s panel and renderer. When Finnegan swims alone, the app also stops checking for windows to jump onto and listening for scroll events. Hiding both pets stops the timer and removes the scroll monitor. Display sleep pauses both pets.
+The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. The kittens share the same 3D model and renderer. Hiding Amélia releases her panel. Hiding both kittens also releases their renderer. When Finnegan swims alone, the app also stops checking for windows to jump onto and listening for scroll events. Hiding all three pets stops the timer and removes the scroll monitor. Display sleep pauses all three pets.
 
-If performance drops, try **Cat Size → Tiny** or hide Caldas from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.
+If performance drops, try **Cat Size → Tiny** or hide Amélia from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.

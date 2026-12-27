@@ -10,3 +10,5 @@ swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,Ledges}.
 .build/wander-checks
 swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model}.swift Tools/FinneganChecks.swift -o .build/finnegan-checks
 .build/finnegan-checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,Company}.swift Tools/CompanyChecks.swift -o .build/company-checks
+.build/company-checks

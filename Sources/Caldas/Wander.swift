@@ -76,7 +76,19 @@ struct WanderStep {
     }
 }
 
+struct MeetingPoint {
+    let ledge: Perch
+    let x: CGFloat
+    var speed: CGFloat = 106
+    var facing: Float = 1
+}
+
 struct Wander {
+    var startingFraction: CGFloat = 0.38
+    var cautious = false
+    var perch: Perch { support }
+    var canMeet: Bool { !inFlight && request == nil && approach == nil }
+
     private struct Leap {
         let start, end: CGPoint
         let perch: Perch
@@ -204,7 +216,7 @@ struct Wander {
         let distance = min(room * CGFloat.random(in: 0.28...0.74), CGFloat.random(in: 225...510) * scale)
         let x = feet.x + (right ? distance : -distance)
         let style = walks % 5
-        let pace: [CGFloat] = [83, 139, 49, 315, 92]
+        let pace: [CGFloat] = cautious ? [57, 95, 44, 286, 71] : [83, 139, 49, 315, 92]
         walk(to: x, speed: pace[style])
         hunting = style == 2
         walks += 1
@@ -221,20 +233,20 @@ struct Wander {
 
     mutating func update(
         frame: CGRect, scale s: CGFloat, ledges: [Perch], now: Double,
-        busy: Bool, touching: Bool, reduced: Bool
+        busy: Bool, touching: Bool, reduced: Bool, meeting: MeetingPoint? = nil
     ) -> WanderStep {
         let dt = CGFloat(min(0.085, max(0, now - (previousTime ?? now))))
         previousTime = now
         let base = Perch.floor(frame, s)
         if area != frame || scale != s {
-            let start = area == .zero ? frame.minX + frame.width * 0.38 : feet.x
+            let start = area == .zero ? frame.minX + frame.width * startingFraction : feet.x
             area = frame
             scale = s
             floor = base
             support = base
             feet = CGPoint(x: base.clamp(start), y: base.y)
             approach = nil
-            begin(.pause, for: 1.4)
+            begin(.pause, for: cautious ? 3.8 : 1.4)
         }
         if reduced {
             support = floor
@@ -255,6 +267,39 @@ struct Wander {
                 target = updated.clamp(target)
             } else {
                 jump(to: floor, x: feet.x + direction * 37 * s, falling: true)
+            }
+        }
+        if let meeting, !inFlight, !busy, !touching, request == nil {
+            approach = nil
+            var goal = meeting.ledge.clamp(meeting.x)
+            if support.id != meeting.ledge.id {
+                if onWindow && !meeting.ledge.isFloor {
+                    descend()
+                } else if abs(goal - feet.x) < 215 * s || onWindow {
+                    jump(to: meeting.ledge, x: feet.x + max(-205 * s, min(205 * s, goal - feet.x)))
+                } else {
+                    goal = support.clamp(goal)
+                }
+            }
+            if !inFlight {
+                let delta = support.clamp(goal) - feet.x
+                let acceleration = 790 * s
+                let desired = min(meeting.speed * s, sqrt(2 * acceleration * abs(delta)))
+                let sign: CGFloat = delta >= 0 ? 1 : -1
+                if direction * sign < 0 { velocity = 0 }
+                velocity += max(-acceleration * dt, min(acceleration * dt, desired - velocity))
+                let travel = min(abs(delta), dt * velocity)
+                feet.x += sign * travel
+                direction = abs(delta) > 0.2 ? sign : CGFloat(meeting.facing)
+                phase = .pause
+                duration = 2.4
+                age = 0
+                hunting = false
+                var step = WanderStep(feet: feet, direction: Float(direction))
+                step.speed = Float(travel / max(dt, 0.0001))
+                step.awake = true
+                step.stalk = meeting.speed < 50 && travel > 0 ? 0.51 : 0
+                return step
             }
         }
         if !inFlight {

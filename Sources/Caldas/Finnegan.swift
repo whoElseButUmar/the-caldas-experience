@@ -84,7 +84,7 @@ struct Finnegan {
     }
 
     mutating func step(
-        now: Double, frame: CGRect, scale: CGFloat, pointer: CGPoint, cat: Motion?,
+        now: Double, frame: CGRect, scale: CGFloat, pointer: CGPoint, cat: Motion?, companion: Motion? = nil,
         reduced: Bool
     ) -> Encounter? {
         let dt = min(0.085, max(0, Float(now - (last ?? now))))
@@ -158,6 +158,24 @@ struct Finnegan {
             }
         }
 
+        var threat = feet
+        if let companion, !alarm, refractory <= 0 {
+            let other = local(companion.feet)
+            let p = companion.pose
+            if length(position - other) < 156 && p.lie < 0.2 {
+                if p.jump > 0.32 || p.run > 0.69 || p.airborne > 0.3 { alarm = true }
+                if max(p.left.y, p.rightPaw.y) > 0.22 {
+                    let bones = p.skeleton()
+                    for paw in [Part.pawL, .pawR] {
+                        let tip = point(bones[paw.rawValue], .zero)
+                        let q = other + XY(tip.x, tip.y * cos(0.185) - tip.z * sin(0.185)) * 36.92
+                        if min(length(q - nose), length(q - position)) < 54 { alarm = true }
+                    }
+                }
+                if alarm { threat = other }
+            }
+        }
+
         if let choice = command {
             command = nil
             side = feet.x > bounds.x * 0.5 ? -1 : 1
@@ -167,8 +185,8 @@ struct Finnegan {
             if choice == .surface || choice == .rest { duration = max(5, bounds.y / 88 + 2) }
             interest = 4
             refractory = 1.1
-        } else if alarm && !nap && refractory <= 0 && (length(nose - feet) < 154 || length(delta) < 152) {
-            side = delta.x > 0 ? 1 : -1
+        } else if alarm && refractory <= 0 && (length(nose - threat) < 154 || length(position - threat) < 152) {
+            side = position.x > threat.x ? 1 : -1
             if abs(inside(position + XY(side * 144, 0)).x - position.x) < 70 { side = -side }
             destination = inside(position + XY(side * 209, 107))
             start(.flee, 1.32)

@@ -70,8 +70,11 @@ struct Motion {
     private var thanks: Float = 0
     mutating func cleanedUp() { thanks = 0.86 }
 
-    init(spontaneous: Bool = true) {
+    private let amelia: Bool
+    init(spontaneous: Bool = true, amelia: Bool = false) {
         self.spontaneous = spontaneous
+        self.amelia = amelia
+        if amelia { clock = 1.89 }
     }
 
     mutating func performAntic(_ item: Antic) {
@@ -157,7 +160,8 @@ struct Motion {
 
     mutating func update(
         pointer: CGPoint, frame: CGRect, scale s: CGFloat, time: Double, reduced: Bool,
-        down: Bool = false, hold: Bool = false, inspect: Bool = false, route: WanderStep? = nil
+        down: Bool = false, hold: Bool = false, inspect: Bool = false, route: WanderStep? = nil,
+        gesture: ((inout Pose) -> Void)? = nil
     ) {
         let reset = previousTime == nil || lastFrame != frame || s != lastSize
         let dt = limit(Float(time - (previousTime ?? time - 1.0 / 60)), 0.001, 0.085)
@@ -569,6 +573,7 @@ struct Motion {
                 p.tip += 0.61 * sin(9 * thanks)
             }
         }
+        if !reduced { gesture?(&p) }
         if reduced {
             pose = Pose(yaw: side * 0.34, lid: p.lie > 0.91 ? 1 : 0, sit: 1 - p.lie, lie: p.lie)
             pose.toy = p.toy
@@ -578,6 +583,8 @@ struct Motion {
         } else {
             pose.approach(p, dt: dt)
         }
+        pose.amelia = amelia
+        pose.bowInMouth = !reduced && p.bowInMouth
         if reset || reduced { dynamics = Dynamics() }
         if !reduced { dynamics.update(&pose, speed: groundSpeed, dt: dt) }
         let bite = antic?.biteWeight(elapsed) ?? 0
@@ -1020,6 +1027,8 @@ extension Pose {
         let look = 1 - exp(-dt * 23.4)
         func to(_ a: Float, _ b: Float, _ weight: Float) -> Float { a + (b - a) * weight }
         t = v.t
+        nest = to(nest, v.nest, shift)
+        embrace = to(embrace, v.embrace, 1 - exp(-dt * 3.8))
         phase = v.phase
         breath = v.breath
         spin = v.spin

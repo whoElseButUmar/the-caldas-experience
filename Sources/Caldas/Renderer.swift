@@ -12,7 +12,7 @@ private let shader = """
         float material;
         float4 detail;
     };
-    struct Settings { float4 gaze, camera, state, movement, expression, spine, coat; };
+    struct Settings { float4 gaze, camera, state, movement, expression, spine, coat, placement, neighbor, ruff; };
     float4 project(float3 p, constant Settings &u) {
         float a = u.camera.z;
         float y = p.y*cos(a)-p.z*sin(a);
@@ -31,6 +31,32 @@ private let shader = """
         float3 t = v.normal.xyz;
         float3 n = normalize(r*(t/max(float3(0.0001),float3(dot(r[0],r[0]),dot(r[1],r[1]),dot(r[2],r[2])))));
         float3 rgb = v.tint.xyz;
+        // Pigment follows the undeformed roots, including the flyaways.
+        if(u.coat.z>0.5) {
+            float3 root=v.pos.xyz;
+            if (b==3 && v.normal.w<1.5 && (fur || root.z<0.73)) {
+                float y=root.y, x=abs(root.x+0.012*sin(12*y));
+                float blaze=0.046+0.053*smoothstep(0.04,0.47,y)+0.156*smoothstep(0.02,0.3,-y);
+                float edge=x-blaze+0.009*sin(57*y+13*x);
+                float patch=smoothstep(-0.025,0.05,edge)*smoothstep(-0.28,0.098,y+0.064*sin(x*5));
+                patch*=smoothstep(-0.33,0.24,root.z)*(1-smoothstep(0.34,0.64,x));
+                float brow=bell((x-0.237)*5.5)*bell((y-0.055)*6);
+                float3 peach=mix(float3(0.988,0.828,0.726),float3(0.857,0.644,0.542),brow);
+                float3 dye=mix(float3(1.014,0.985,0.959),peach,patch);
+                float variation=fur ? 0.094*v.strand.w+0.059*sin(root.y*59+root.x*27) : 0.0;
+                float preserve=1.0-smoothstep(-0.326,-0.234,y);
+                rgb=mix(dye*(1.0+variation),rgb,preserve*smoothstep(0.46,0.61,root.z));
+            } else if (b==3 && v.normal.w==4) {
+                rgb=float3(0.23,0.113,0.14)+rgb*float3(1.94,1.78,1.71);
+            } else if (b==9 || b==10) {
+                rgb=mix(float3(0.54,0.32,0.32),float3(1.04,0.81,0.721),saturate((rgb.r-0.33)*1.72));
+            } else if (b>=\(tailIndex)) {
+                rgb=rgb*float3(0.491,0.642,0.67)+float3(0.641,0.401,0.322);
+                v.strand.xyz*=1.115;
+            } else if (b<=2 || (b>=11 && b<=22)) {
+                rgb*=float3(1.052,1.013,0.997);
+            }
+        }
         if (b==11 || b==12 || b==17 || b==18) {
             // Continuous cubic curves through the joints, including the forepaw
             // and hock. Skin, normals and coat share the same moving frame.
@@ -209,7 +235,13 @@ private let shader = """
             rgb *= ao*(0.67+0.33*smoothstep(-0.04,0.26,p.y));
         }
         Output o;
-        o.pos=project(p,u);
+        float3 world=p*u.placement.w+u.placement.xyz;
+        if(u.neighbor.w>0.0) {
+            float cover=saturate((0.8-length(world-u.neighbor.xyz))*3.1);
+            float shoulder=saturate((0.72-length(world-u.ruff.xyz))*3.1);
+            rgb*=1.0-0.22*max(cover,shoulder);
+        }
+        o.pos=project(world,u);
         if(m[3].w==0) o.pos=float4(2,2,2,1);
         if (v.normal.w==0 && b==3) { detail=float4(v.pos.xyz,2); }
         o.normal=n; o.local=t; o.material=v.normal.w; o.detail=detail; o.color=rgb;
@@ -245,6 +277,7 @@ private let shader = """
         float streak=0.56*sin(92*a+sin(a*14)+2*r)+0.45*sin(149*a+sin(37*a)+1.2*r);
         float cold=0.5+0.5*sin(a*14+sin(a*37)+r*8.0);
         float3 iris=mix(float3(0.055,0.083,0.126),float3(0.368,0.478,0.594),saturate(0.458-q.y*0.85));
+        if(u.coat.z>0.5) iris=iris*float3(0.91,0.99,1.14)+float3(0.035,0.05,0.076);
         iris*=0.918+0.064*streak+0.153*cold+0.069*sin(a*4+sin(16*r));
         iris=mix(iris,float3(0.122,0.172,0.196),0.45*bell((r-0.53)*9));
         float3 border=float3(0.099,0.088,0.091);
@@ -285,6 +318,13 @@ private let shader = """
         float nv=saturate(dot(n,v));
         float3 c=o.color;
         if(o.material>1.5 && o.material<2.5) return float4(eye(o,v,u),1);
+        if(o.material>5.5) {
+            if(dot(n,v)<0) n=-n;
+            float sheen=pow(saturate(dot(n,normalize(sun+v))),19.0);
+            float edge=pow(1.0-saturate(dot(n,v)),2.1);
+            float light=0.74+0.27*dot(sun,n);
+            return float4(c*light+float3(1,0.91,0.86)*(0.24*sheen+0.18*edge),1);
+        }
         if(o.material>4.5) return float4(1.0,0.02+0.91*pow(nv,10.0),0.11+0.72*pow(nv,9.0),1);
         if(o.material>2.5 && o.material<3.5) return float4(c*0.682,1);
         float3 light=float3(0.686,0.66,0.618)+0.09*n.y;
@@ -344,6 +384,7 @@ private let shader = """
                            constant float4x4 *bones [[buffer(1)]]) {
         float2 q=(p.xy/u.state.zw-0.5)*float2(2*u.camera.x,-2*u.camera.y);
         q.y+=u.camera.w;
+        q=(q-u.placement.xy)/u.placement.w;
         float y=q.y+0.048;
         float a=exp(-38*y*y-1.53*q.x*q.x)*0.24;
         if(abs(q.y)<0.68) {
@@ -371,6 +412,11 @@ private let shader = """
         return float4(float3(0.105,0.071,0.14)*a,a);
     }
     """
+
+struct CompanionDraw {
+    let pose: Pose
+    let separation: Float
+}
 
 struct Camera {
     var halfWidth: Float = 3.8
@@ -433,6 +479,12 @@ final class Renderer {
             desc.fragmentFunction = lib.makeFunction(name: f)
             desc.rasterSampleCount = resolve ? 1 : count
             desc.colorAttachments[0].pixelFormat = .bgra8Unorm
+            if f == "shadow" {
+                let color = desc.colorAttachments[0]!
+                color.isBlendingEnabled = true
+                color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
             if !resolve { desc.depthAttachmentPixelFormat = .depth32Float }
             return try device.makeRenderPipelineState(descriptor: desc)
         }
@@ -442,7 +494,7 @@ final class Renderer {
         filter = try pipeline("floorVertex", "coatFilter", resolve: true)
         let ds = MTLDepthStencilDescriptor()
         ds.isDepthWriteEnabled = true
-        ds.depthCompareFunction = .less
+        ds.depthCompareFunction = .lessEqual
         guard let depth = device.makeDepthStencilState(descriptor: ds) else { throw RenderFailure.outOfMemory }
         self.depth = depth
         let model = Model()
@@ -475,7 +527,7 @@ final class Renderer {
 
     @discardableResult func draw(
         _ pose: Pose, to texture: MTLTexture, camera: Camera = Camera(), panelWidth: CGFloat = 608,
-        drawable: CAMetalDrawable? = nil
+        companion: CompanionDraw? = nil, drawable: CAMetalDrawable? = nil
     ) -> MTLCommandBuffer? {
         let w = texture.width
         let h = texture.height
@@ -517,43 +569,63 @@ final class Renderer {
         guard let cmd = queue.makeCommandBuffer(),
             let enc = cmd.makeRenderCommandEncoder(descriptor: pass)
         else { return nil }
+        // Both coats must use one depth buffer when the kittens overlap.
+        // Draw the two shadows before either coat, then resolve just once.
         let bones = pose.skeleton()
-        let arch = 0.205 * pose.gather - 0.052 * pose.gallop + 0.023 * pose.moving
-        let left = bones[Part.armL.rawValue].columns.0.y
-        let right = bones[Part.armR.rawValue].columns.0.y
-        let ridge = (left - right) * pose.moving * 0.71
-        let lag = pose.moving * (0.049 * sin(2 * pose.phase - 1.1) + 0.134 * pose.gallop * sin(pose.phase))
-        let level = coatDetail(panelWidth: panelWidth)
-        let settings = [
-            Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
-            Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
-            Q(pose.wind, (1 - 0.74 * pose.jump) * (1 - pose.airborne), Float(w), Float(h)),
-            Q(max(pose.wash, max(pose.toeWash, pose.furWash)), pose.jump, pose.mouth, pose.lick),
-            Q(pose.wink, pose.pile, pose.jawAngle, pose.yawn),
-            Q(arch, max(0, ridge), max(0, -ridge), lag),
-            Q(level.width, level.compact ? 1 : 0, 0, 0),
-        ]
-        settings.withUnsafeBytes {
-            enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0)
-            enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0)
-        }
-        bones.withUnsafeBytes {
-            enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 1)
-            enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1)
-        }
+        let other = companion?.pose.skeleton()
+        let root = Q(-(companion?.separation ?? 0) * 0.5, 0, 0, 1)
+        let second = Q(-root.x, 0, 0, 0.923)
         enc.setDepthStencilState(depth)
-        enc.setRenderPipelineState(floor)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        enc.setRenderPipelineState(surface)
-        enc.setVertexBuffer(mesh, offset: 0, index: 2)
-        enc.drawIndexedPrimitives(
-            type: .triangle, indexCount: indexCount, indexType: .uint32, indexBuffer: indices, indexBufferOffset: 0)
-        enc.setRenderPipelineState(coat)
-        for start in stride(from: 0, to: hairCount, by: batch) {
-            enc.setVertexBuffer(strands, offset: start * MemoryLayout<Vertex>.stride, index: 2)
+        func encode(_ pose: Pose, _ bones: [M], _ placement: Q, _ other: [M]?, _ otherRoot: Q, shadow: Bool) {
+
+            let arch = 0.205 * pose.gather - 0.052 * pose.gallop + 0.023 * pose.moving
+            let left = bones[Part.armL.rawValue].columns.0.y
+            let right = bones[Part.armR.rawValue].columns.0.y
+            let ridge = (left - right) * pose.moving * 0.71
+            let lag = pose.moving * (0.049 * sin(2 * pose.phase - 1.1) + 0.134 * pose.gallop * sin(pose.phase))
+            let level = coatDetail(panelWidth: panelWidth * CGFloat(placement.w))
+            let otherHead =
+                other.map { $0[Part.head.rawValue].columns.3 * otherRoot.w + Q(otherRoot.x, 0, 0, 0) } ?? .zero
+            let otherChest =
+                other.map { $0[Part.bib.rawValue].columns.3 * otherRoot.w + Q(otherRoot.x, 0, 0, 0) } ?? .zero
+            let settings = [
+                Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
+                Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
+                Q(pose.wind, (1 - 0.74 * pose.jump) * (1 - pose.airborne), Float(w), Float(h)),
+                Q(max(pose.wash, max(pose.toeWash, pose.furWash)), pose.jump, pose.mouth, pose.lick),
+                Q(pose.wink, pose.pile, pose.jawAngle, pose.yawn),
+                Q(arch, max(0, ridge), max(0, -ridge), lag),
+                Q(level.width, level.compact ? 1 : 0, pose.amelia ? 1 : 0, 0), placement, otherHead, otherChest,
+            ]
+            settings.withUnsafeBytes {
+                enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0)
+                enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0)
+            }
+            bones.withUnsafeBytes {
+                enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 1)
+                enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1)
+            }
+            if shadow {
+                enc.setRenderPipelineState(floor)
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                return
+            }
+            enc.setRenderPipelineState(surface)
+            enc.setVertexBuffer(mesh, offset: 0, index: 2)
             enc.drawIndexedPrimitives(
-                type: .triangle, indexCount: level.count(min(batch, hairCount - start)) * level.triangles * 3,
-                indexType: .uint16, indexBuffer: ribbons, indexBufferOffset: level.offset)
+                type: .triangle, indexCount: indexCount, indexType: .uint32, indexBuffer: indices,
+                indexBufferOffset: 0)
+            enc.setRenderPipelineState(coat)
+            for start in stride(from: 0, to: hairCount, by: batch) {
+                enc.setVertexBuffer(strands, offset: start * MemoryLayout<Vertex>.stride, index: 2)
+                enc.drawIndexedPrimitives(
+                    type: .triangle, indexCount: level.count(min(batch, hairCount - start)) * level.triangles * 3,
+                    indexType: .uint16, indexBuffer: ribbons, indexBufferOffset: level.offset)
+            }
+        }
+        for shadow in [true, false] {
+            encode(pose, bones, root, other, second, shadow: shadow)
+            if let companion, let other { encode(companion.pose, other, second, bones, root, shadow: shadow) }
         }
         enc.endEncoding()
         let composite = MTLRenderPassDescriptor()
@@ -577,7 +649,10 @@ final class Renderer {
     }
 
     #if OFFLINE_RENDER
-        func snapshot(_ pose: Pose, width: Int, height: Int, camera: Camera = Camera(), panelWidth: CGFloat = 608)
+        func snapshot(
+            _ pose: Pose, width: Int, height: Int, camera: Camera = Camera(), panelWidth: CGFloat = 608,
+            companion: CompanionDraw? = nil
+        )
             -> CGImage
         {
             if output?.width != width || output?.height != height {
@@ -587,7 +662,8 @@ final class Renderer {
                 d.usage = [.renderTarget, .shaderRead]
                 output = gpu.makeTexture(descriptor: d)!
             }
-            precondition(draw(pose, to: output!, camera: camera, panelWidth: panelWidth) != nil)
+            precondition(
+                draw(pose, to: output!, camera: camera, panelWidth: panelWidth, companion: companion) != nil)
             var pixels = Data(count: width * height * 4)
             pixels.withUnsafeMutableBytes {
                 output!.getBytes(
