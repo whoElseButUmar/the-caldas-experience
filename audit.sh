@@ -1,0 +1,10 @@
+#!/bin/bash
+# Run the same interaction tests with memory access checks enabled.
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .build
+core=(Sources/Caldas/{Dynamics,Antics,Motion,Rig,Model}.swift)
+swiftc -sanitize=address "${core[@]}" Sources/Caldas/Voice.swift Tools/Checks.swift -o .build/motion-asan
+.build/motion-asan
+swiftc -sanitize=address "${core[@]}" Sources/Caldas/{Drawing,Cleanup,CleanupArt,Desktop}.swift Tools/CleanupChecks.swift -o .build/cleanup-asan
+.build/cleanup-asan

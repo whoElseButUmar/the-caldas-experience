@@ -1,0 +1,119 @@
+import AppKit
+
+@main struct Framing {
+    static func main() throws {
+        let r = try Renderer()
+        for yaw: Float in [-0.43, 0, 0.43] {
+            checkFace(r, Pose(yaw: yaw, pitch: -0.16, tilt: yaw * 0.34))
+        }
+        checkFace(r, Pose(yaw: 0.493, turn: -0.405, pitch: -0.057, tilt: 0.394))
+        var count = 0
+        var clipped = 0
+        func check(_ p: Pose, _ title: String) {
+            autoreleasepool {
+                let w = 456
+                let h = 252
+                let frame = r.snapshot(p, width: w, height: h)
+                let data = frame.dataProvider!.data!
+                defer { withExtendedLifetime(data) {} }
+                let pixels = CFDataGetBytePtr(data)!
+                var hits = 0
+                for y in 0..<h {
+                    for x in [0, w - 1] where pixels[y * frame.bytesPerRow + x * 4 + 3] > 160 { hits += 1 }
+                }
+                for x in 0..<w {
+                    for y in [0, h - 1] where pixels[y * frame.bytesPerRow + x * 4 + 3] > 160 { hits += 1 }
+                }
+                if hits > 0 {
+                    if clipped < 12 { print("Touches edge", title, hits) }
+                    clipped += 1
+                }
+                count += 1
+            }
+        }
+        for sign: Float in [-1, 1] {
+            for pitch: Float in [-0.53, 0, 0.253] {
+                for jaw: Float in [0, 0.55, 1] {
+                    let p = Pose(yaw: sign * Float.pi / 2, pitch: pitch, mouth: jaw)
+                    check(p, "side profile")
+                }
+            }
+        }
+        var m = Motion(spontaneous: false)
+        let rect = CGRect(x: 0, y: 0, width: 1600, height: 1200)
+        var t: Double = 0
+        for a in Play.allCases {
+            m.play(a)
+            for i in 0..<min(420, Int(a.duration * 60)) {
+                t += 1.0 / 60
+                m.update(pointer: CGPoint(x: 640, y: 470), frame: rect, scale: 1, time: t, reduced: false)
+                if i % 6 == 0 { check(m.pose, "\(a) \(i)") }
+            }
+        }
+        for a in Antic.allCases {
+            m.performAntic(a)
+            for i in 0..<Int((a.duration + 0.45) * 60) {
+                t += 1.0 / 60
+                m.update(pointer: CGPoint(x: 640, y: 470), frame: rect, scale: 1, time: t, reduced: false)
+                if i % 6 == 0 { check(m.pose, "\(a) \(i)") }
+            }
+        }
+        m.play(nil)
+        for speed in [68.0, 196.0, 468.0] {
+            for heading in [0.0, Double.pi / 2, Double.pi] {
+                var kitten = Motion(spontaneous: false)
+                let bounds = CGRect(x: 0, y: 0, width: 4000, height: 4000)
+                for i in 0..<156 {
+                    let seconds = Double(i) / 60
+                    let aim = CGPoint(
+                        x: 2000 + seconds * speed * sin(heading), y: 2000 - seconds * speed * cos(heading))
+                    kitten.update(pointer: aim, frame: bounds, scale: 1, time: seconds, reduced: false)
+                    if i % 3 == 0 { check(kitten.pose, "pace \(speed), heading \(heading), frame \(i)") }
+                }
+            }
+        }
+        for i in 0..<600 {
+            t += 1.0 / 60
+            let phase = Double(i) / 18
+            m.update(
+                pointer: CGPoint(x: 640 + 329 * cos(phase), y: 460 + 243 * sin(phase)), frame: rect, scale: 1,
+                time: t, reduced: false)
+            if i % 2 == 0 { check(m.pose, "running \(i)") }
+        }
+        print(count, "3D frames,", clipped, "with edge contact")
+        if clipped > 0 { exit(1) }
+    }
+
+    // Sample the rendered face so an overlapping whisker pad or fur patch
+    // that covers the nose, mouth or pupils fails the test.
+    private static func checkFace(_ r: Renderer, _ pose: Pose) {
+        let camera = Camera(halfWidth: 1, halfHeight: 1, tilt: 0.16, center: 2.20)
+        let frame = r.snapshot(pose, width: 800, height: 800, camera: camera)
+        let head = pose.skeleton()[Part.head.rawValue]
+        let data = frame.dataProvider!.data!
+        let pixels = CFDataGetBytePtr(data)!
+        func brightness(_ v: V) -> Int {
+            let p = point(head, v)
+            let x = Int(400 * (1 + p.x))
+            let y = Int(400 * (1 + camera.center - p.y * cos(camera.tilt) + p.z * sin(camera.tilt)))
+            var total = 0
+            for j in (y - 2)...(y + 2) {
+                for i in (x - 2)...(x + 2) {
+                    let at = j * frame.bytesPerRow + i * 4
+                    precondition(pixels[at + 3] > 240)
+                    total += Int(pixels[at + 1])
+                }
+            }
+            return total / 25
+        }
+        let muzzle = brightness(V(0.079, -0.276, 0.627))
+        let nose = brightness(V(0, -0.215, 0.723))
+        let lip = brightness(V(0, -0.314, 0.598))
+        print("Face yaw \(pose.yaw), muzzle \(muzzle), nose \(nose), lip \(lip)")
+        precondition(nose + 68 < muzzle && lip + 22 < muzzle)
+        for sign: Float in [-1, 1] {
+            precondition(brightness(V(sign * 0.236, 0.029, 0.514)) < 91)
+        }
+        withExtendedLifetime(data) {}
+    }
+}

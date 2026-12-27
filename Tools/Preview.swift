@@ -1,0 +1,466 @@
+import AVFoundation
+import AppKit
+import ImageIO
+import simd
+
+// A softly lit linen blanket and an out-of-focus navy pillow. This background
+// stays outside the app bundle and is generated once per camera setup.
+private enum Studio {
+    static func rand(_ x: Int, _ y: Int) -> Float {
+        var h = UInt32(truncatingIfNeeded: x) &* 0xBF58_476D &+ UInt32(truncatingIfNeeded: y) &* 0xA831_C66D
+        h = (h ^ (h >> 16)) &* 0x85EB_CA6B
+        h = (h ^ (h >> 13)) &* 0xC2B2_AE35
+        return Float(h ^ (h >> 16)) / Float(UInt32.max) - 0.5
+    }
+    static func noise(_ x: Float, _ y: Float) -> Float {
+        let ix = Int(floor(x))
+        let iy = Int(floor(y))
+        let a = ease(x - Float(ix))
+        let b = ease(y - Float(iy))
+        let u = (1 - a) * rand(ix, iy) + a * rand(ix + 1, iy)
+        let v = (1 - a) * rand(ix, iy + 1) + a * rand(ix + 1, iy + 1)
+        return u + (v - u) * b
+    }
+    static func bell(_ x: Float) -> Float { exp(-x * x) }
+    static func light(_ x: Float, _ y: Float) -> V {
+        let soft = noise(x * 5 + 6, y * 4.1)
+        let seam = y - 0.45 + cos(x * 6) * 0.094 + sin(x * 11) * 0.044 + soft * 0.041
+        let top = ease(y * 1.2 + soft * 0.5)
+        var ink = blend(V(15, 21, 28), V(70, 89, 111), top)
+        ink += V(38, 44, 51) * bell((seam - 0.17) * 5)
+        ink -= V(21, 24, 28) * bell(seam * 12)
+        ink += V(30, 27, 19) * soft
+        let crease = x + 0.22 * cos(y * 4.7) - 0.53 * y + 0.16 * soft - 0.085
+        ink += V(28, 34, 41) * bell((crease - 0.085) * 5.7)
+        ink -= V(24, 31, 35) * bell(crease * 10.0)
+        let edge = x + y * 0.061 - 0.137
+        let sun = blend(V(116, 83, 57), V(251, 206, 151), ease(y * 0.81 - 1.3 * x))
+        ink = blend(ink, sun, ease(0.47 - edge * 7.9))
+        ink += V(50, 38, 31) * bell((x + 0.013) * 4.7)
+        let warm = V(239, 193, 147) * bell((x - 0.932) * 5) * bell((y - 1.058) * 6)
+        ink += warm * 0.75
+        return ink
+    }
+    static func linen(_ x: Float, _ y: Float) -> V {
+        let depth = ease((0.36 - y) * 3)
+        let broad = noise(x * 4, y * 7)
+        let fold = x + 0.14 * broad + 0.065 * cos(y * 12 + x * 14)
+        let arc = y + x * 0.081 + 0.04 * cos(10 * x)
+        var k = 0.87 + 0.11 * depth + 0.107 * broad
+        k += 0.036 * noise(fold * 24, y * 5)
+        k -= 0.126 * bell((fold + 1.03 * y - 0.36) * 17)
+        k += 0.065 * bell((fold + 1.03 * y - 0.398) * 21)
+        k -= 0.097 * bell((x + 1.39 * y - 1.078) * 19)
+        k += 0.054 * bell((x + 1.39 * y - 1.147) * 16)
+        k -= 0.049 * bell((arc - 0.44) * 34)
+        k += 0.055 * bell((arc - 0.38) * 20)
+        k += 0.038 * bell((x - 0.22) * 3)
+        let cloth = V(228, 193, 164) * k
+        return blend(cloth, V(72, 54, 51), ease(0.12 - y * 0.91) * 0.73)
+    }
+    static func backdrop(_ width: Int, _ h: Int, portrait: Bool) -> CGImage {
+        // Keep the blanket at paw speed and let the distant pillow drift slowly.
+        let w = portrait ? width : width * 8
+        var pixels = Data(count: w * h * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            let out = bytes.bindMemory(to: UInt8.self)
+            for j in 0..<h {
+                let y = 1 - Float(j) / Float(h)
+                for i in 0..<w {
+                    let x = Float(i) / Float(width)
+                    let grain = rand(i, j)
+                    let yy = portrait ? y * 0.661 + 0.365 : y
+                    let xx = portrait ? 0.045 + x * 0.844 : 0.07 + x * 0.123
+                    var c = light(xx, yy)
+                    let edge = 0.397 + 0.032 * cos(7 * xx) - yy + 0.029 * noise(xx * 7, yy * 4)
+                    let mix = ease(0.56 + edge * 9.8)
+                    if mix > 0 {
+                        let thread = noise(x * 236, yy * 526) * 5 + sin(x * 690 + 0.1 * sin(yy * 473)) * 1.1
+                        let texture = V(repeating: thread * bell((yy - 0.185) * 7))
+                        c = blend(c, linen(x, yy) + texture, mix)
+                    }
+                    let corners = pow((xx - 0.5) * (xx - 0.5) + (y - 0.5) * (y - 0.5), 1.5)
+                    c *= 1 - 0.49 * corners
+                    c += V(repeating: grain * 2.8)
+                    let p = 4 * (j * w + i)
+                    out[p] = UInt8(clamping: Int(c.x))
+                    out[p + 1] = UInt8(clamping: Int(c.y))
+                    out[p + 2] = UInt8(clamping: Int(c.z))
+                    out[p + 3] = 255
+                }
+            }
+        }
+        return CGImage(
+            width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: CGDataProvider(data: pixels as CFData)!, decode: nil, shouldInterpolate: true,
+            intent: .defaultIntent)!
+    }
+
+    static func shade(_ context: CGContext, units: CGFloat, jump: Float) {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        func patch(_ x: CGFloat, _ y: CGFloat, _ a: CGFloat, _ b: CGFloat, _ opacity: CGFloat) {
+            let colors = [color(0x301c1b, opacity), color(0x392322, opacity * 0.42), color(0x3b2020, 0)]
+            let grad = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: [0, 0.46, 1])!
+            context.saveGState()
+            context.translateBy(x: x * units, y: y * units)
+            context.scaleBy(x: a * units, y: b * units)
+            context.drawRadialGradient(
+                grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            context.restoreGState()
+        }
+        let opacity = 1 - CGFloat(jump) * 0.57
+        patch(0.27, -0.026, 1.99, 0.41, 0.24 * opacity)
+    }
+}
+
+private struct Shot {
+    var pose: Pose
+    var portrait: Bool
+    var offset: CGFloat
+    var zoom: CGFloat
+    var focus: Float
+    var tilt: Float
+    var marker: CGPoint? = nil
+    var pan: CGFloat = 0
+    var mark: Mark?
+    var tool: Cleaning?
+
+    func photo(_ renderer: Renderer, _ background: CGImage) -> CGImage {
+        let h = background.height
+        let w = portrait ? background.width : background.width / 8
+        var cam = Camera()
+        cam.halfHeight = Float(zoom)
+        cam.halfWidth = cam.halfHeight * Float(w) / Float(h)
+        cam.tilt = tilt
+        cam.center = focus
+        let unit = CGFloat(h) / (2 * zoom)
+        let x = CGFloat(w) * 0.5 + offset * unit
+        let y = CGFloat(h) * 0.5 - CGFloat(focus) * unit
+        let overscan: CGFloat = portrait ? 1.2 : 1
+        cam.halfWidth *= Float(overscan)
+        let density: CGFloat = portrait ? 2 : 1.4
+        let renderWidth = Int(CGFloat(w) * overscan * density)
+        let renderHeight = Int(CGFloat(h) * density)
+        let cat = renderer.snapshot(pose, width: renderWidth, height: renderHeight, camera: cam)
+        return raster(w, h) { c in
+            let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+            c.draw(
+                background, in: CGRect(x: -pan * unit, y: 0, width: CGFloat(background.width), height: CGFloat(h)))
+            if !portrait {
+                c.saveGState()
+                c.translateBy(x: x, y: y)
+                Studio.shade(c, units: unit, jump: pose.jump)
+                c.restoreGState()
+            }
+            c.interpolationQuality = .high
+            let framing = bounds.insetBy(dx: CGFloat(w) * (1 - overscan) / 2, dy: 0)
+            c.draw(cat, in: framing.offsetBy(dx: offset * unit, dy: 0))
+            if let mark {
+                c.saveGState()
+                c.translateBy(x: x + mark.center.x * unit / 40, y: y + mark.center.y * unit / 40)
+                c.scaleBy(x: unit / 40, y: unit / 40)
+                CleanupArt(c: c).draw(mark, tool)
+                c.restoreGState()
+            }
+            if let marker {
+                let u = x + marker.x * unit
+                let v = y + marker.y * unit
+                let r = CGFloat(h) * 0.023
+                c.setShadow(
+                    offset: CGSize(width: 0, height: -0.06 * r), blur: r * 0.23, color: color(0x2b1914, 0.4))
+                c.paint(oval(u, v, r, r), color(0xfffbef))
+                c.setShadow(offset: .zero, blur: 0, color: nil)
+                c.paint(oval(u, v, r * 0.71, r * 0.71), color(0x5e3933))
+            }
+        }
+    }
+}
+
+private struct Performance {
+    var motion = Motion(spontaneous: false)
+    var next = 0
+    var cursor = CGPoint(x: 729, y: 410)
+    var distance: CGFloat = 0
+    var mark: Mark?
+    var tool: Cleaning?
+    var deposited: UInt?
+
+    mutating func clean(_ t: Float) {
+        if deposited != motion.playID, let (kind, offset) = Mess.deposit(motion) {
+            deposited = motion.playID
+            mark = Mark(kind: kind, center: offset, scale: 1)
+        }
+        guard var item = mark else { return }
+        var target = CGPoint.zero
+        if item.kind == .scratches {
+            guard t > 13.5 else { return }
+            let down = CGFloat(ease((t - 13.5) / 0.49))
+            let across = CGFloat(ease((t - 14.01) / 0.43))
+            let up = CGFloat(ease((t - 14.45) / 0.52))
+            target = CGPoint(x: -22 + 5 * down + 34 * across + 5 * up, y: 22 - 44 * down + 44 * up)
+        } else {
+            guard t > 24.7 else { return }
+            let lift = CGFloat(ease((t - 24.7) / 1.31))
+            target = CGPoint(x: -81 * lift, y: 26 * sin(.pi * lift))
+        }
+        var current = tool ?? Cleaning(point: target, direction: -1)
+        if current.move(target, on: &item) {
+            mark = nil
+            tool = nil
+            motion.cleanedUp()
+        } else {
+            tool = current
+            mark = item
+        }
+    }
+    let screen = CGRect(x: 0, y: 0, width: 4800, height: 1050)
+    let size: CGFloat = 1
+    let origin = CGPoint(x: 729, y: 410)
+    let hz = 60
+
+    func portrait(_ t: Float) -> Shot {
+        var p = Pose()
+        p.t = t + 1.49
+        p.breath = sin(3.9 * t + 1) * 0.71
+        p.yaw = 0.493
+        p.turn = -0.405 - 0.229 * ease((t - 0.51) / 0.61) + 0.47 * ease((t - 1.86) / 0.88)
+        p.tilt = 0.394 - 0.27 * ease((t - 0.67) / 0.81) - 0.22 * ease((t - 1.62) / 1.12)
+        p.pitch = -0.042 - 0.084 * sin(t * 2.54) - 0.137 * ease((t - 1.16) / 0.78)
+        p.lid = 0.065 + 0.935 * window(t, 1.5, 1.85, 0.151)
+        p.flick = 0.12 * window(t, 0.24, 0.58, 0.16)
+        p.lick = window(t, 2.171, 2.636, 0.216)
+        p.lid += 0.118 * p.lick
+        p.pitch -= 0.064 * p.lick
+        p.gaze = V(-0.05 - 0.091 * ease((t - 0.36) / 0.19) + 0.25 * ease((t - 1.85) / 0.18), 0.019, 0)
+        let z = 1.069 + 0.056 * CGFloat(ease(t / 2.8))
+        return Shot(pose: p, portrait: true, offset: -0.137, zoom: z, focus: 2.294, tilt: 0.115)
+    }
+
+    mutating func profile(_ seconds: Double) -> Shot {
+        let last = Int(round(seconds * Double(hz)))
+        while next <= last {
+            let t = Float(next) / Float(hz)
+            let swivel = ease((t - 0.08) / 1.09)
+            let lift = ease((t - 0.71) / 0.84) - 0.4 * ease((t - 2.37) / 0.53)
+            let aim = CGPoint(
+                x: origin.x + 58 + CGFloat(28 + 122.8 * swivel), y: origin.y + 49 + CGFloat(28 + 111 * lift))
+            motion.update(
+                pointer: next == 0 ? origin : aim, frame: screen, scale: size, time: Double(t), reduced: false,
+                hold: next > 0, inspect: true)
+            next += 1
+        }
+        return Shot(pose: motion.pose, portrait: false, offset: -0.03, zoom: 1.858, focus: 1.492, tilt: 0.06)
+    }
+
+    mutating func scene(_ seconds: Double) -> Shot {
+        let last = Int(round(seconds * Double(hz)))
+        while next <= last {
+            let t = Float(next) / Float(hz)
+            let speed = 1.71 * ease(t / 0.41) + 3.21 * ease((t - 1.86) / 0.51) + 6.69 * ease((t - 3.85) / 0.63)
+            cursor.x += CGFloat(speed * (1 - ease((t - 5.88) / 0.58))) * 40 / CGFloat(hz)
+            switch next {
+            case 414: motion.performAntic(.nibble)
+            case 606: motion.performAntic(.scratch)
+            case 914: motion.performAntic(.bath)
+            case 1172: motion.performAntic(.poop)
+            default: break
+            }
+            motion.update(pointer: cursor, frame: screen, scale: size, time: Double(t), reduced: false)
+            clean(t)
+            if next < 414 { distance = (motion.feet.x - origin.x - 58) / 40 }
+            next += 1
+        }
+        let t = Float(seconds)
+        let drift = CGFloat(ease(t / 6.5))
+        let pan = max(0, distance - 0.93 * drift) + 0.564 * CGFloat(ease((t - 9.64) / 0.65))
+        let center = (motion.feet.x - origin.x - 58) / 40 - pan - 0.364 + 0.31 * CGFloat(ease((t - 18.65) / 0.83))
+        let marker = CGPoint(x: (cursor.x - motion.feet.x) / 40, y: (cursor.y - motion.feet.y) / 40 - 0.01)
+        let bite = t >= 6.67 && t < 9.81
+        let z: CGFloat = 2.32
+        var pose = motion.pose
+        if deposited == motion.playID {
+            pose.trails = .zero
+            pose.pile = 0
+        }
+        return Shot(
+            pose: pose, portrait: false, offset: center, zoom: z, focus: 1.422,
+            tilt: 0.185, marker: bite ? marker : nil, pan: pan, mark: mark, tool: tool)
+    }
+}
+
+private enum ExportError: Error { case video, buffer, encode, path }
+
+private final class Movie {
+    let writer: AVAssetWriter
+    let track: AVAssetWriterInput
+    let output: AVAssetWriterInputPixelBufferAdaptor
+    let rate: Int
+    init(_ url: URL, _ width: Int, _ height: Int, _ fps: Int) throws {
+        rate = fps
+        writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 12_000_000, AVVideoExpectedSourceFrameRateKey: fps,
+            ],
+        ]
+        track = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        output = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: track,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+            ])
+        writer.add(track)
+        guard writer.startWriting() else { throw writer.error ?? ExportError.video }
+        writer.startSession(atSourceTime: .zero)
+    }
+    func append(_ image: CGImage, index: Int) throws {
+        while !track.isReadyForMoreMediaData {
+            guard writer.status == .writing else { throw writer.error ?? ExportError.video }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+        var buffer: CVPixelBuffer?
+        guard let pool = output.pixelBufferPool,
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer
+        else { throw ExportError.buffer }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        do {
+            defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+            let format = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+            guard
+                let c = CGContext(
+                    data: CVPixelBufferGetBaseAddress(buffer), width: image.width, height: image.height,
+                    bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: format)
+            else { throw ExportError.buffer }
+            c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        let time = CMTime(value: CMTimeValue(index), timescale: CMTimeScale(rate))
+        guard output.append(buffer, withPresentationTime: time) else { throw writer.error ?? ExportError.encode }
+    }
+    func finish() throws {
+        track.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        guard writer.status == .completed else { throw writer.error ?? ExportError.encode }
+    }
+}
+
+@main
+struct Preview {
+    static func main() throws {
+        let url = URL(fileURLWithPath: CommandLine.arguments[1])
+        guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
+        let renderer = try Renderer()
+        var animation = Performance()
+        let portrait = animation.portrait(0.11).photo(renderer, Studio.backdrop(1280, 1024, portrait: true))
+        let png = url.deletingPathExtension().appendingPathExtension("png")
+        try save(portrait, png)
+        if url.pathExtension == "png" { return }
+
+        var still = Performance()
+        let side = still.profile(2.13).photo(renderer, Studio.backdrop(832, 960, portrait: false))
+        let label = url.deletingPathExtension().lastPathComponent + "-Profile.png"
+        try save(side, url.deletingLastPathComponent().appendingPathComponent(label))
+        var sitting = Performance()
+        let gif = url.pathExtension == "gif"
+        let width = gif ? 640 : 1280
+        let height = gif ? 400 : 800
+        let fps = gif ? 20 : 60
+        let first = Studio.backdrop(width, height, portrait: true)
+        let second = Studio.backdrop(width, height, portrait: false)
+        if !gif {
+            let gait = url.deletingLastPathComponent().appendingPathComponent(
+                url.deletingPathExtension().lastPathComponent + "-Gaits.mp4")
+            try gaitStudy(gait, renderer, second)
+        }
+        let count = 32 * fps
+        let raw = url.deletingLastPathComponent().appendingPathComponent(
+            ".\(UUID().uuidString).\(url.pathExtension)")
+        defer { try? FileManager.default.removeItem(at: raw) }
+        let movie = gif ? nil : try Movie(raw, width, height, fps)
+        let loop =
+            gif ? CGImageDestinationCreateWithURL(raw as CFURL, "com.compuserve.gif" as CFString, count, nil) : nil
+        if let loop {
+            CGImageDestinationSetProperties(
+                loop, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        }
+        for i in 0..<count {
+            try autoreleasepool {
+                let elapsed = Double(i) / Double(fps)
+                let close = elapsed < 2
+                let shot: Shot
+                if close {
+                    shot = animation.portrait(Float(elapsed))
+                } else if elapsed < 5 {
+                    shot = sitting.profile(elapsed - 2)
+                } else {
+                    shot = animation.scene(elapsed - 5)
+                }
+                let frame = shot.photo(renderer, close ? first : second)
+                if let loop {
+                    CGImageDestinationAddImage(
+                        loop, frame,
+                        [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1 / Double(fps)]]
+                            as CFDictionary)
+                } else {
+                    try movie?.append(frame, index: i)
+                }
+            }
+        }
+        if let loop { guard CGImageDestinationFinalize(loop) else { throw ExportError.encode } }
+        try movie?.finish()
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: raw)
+        } else {
+            try FileManager.default.moveItem(at: raw, to: url)
+        }
+    }
+
+    // Simulate at 120 Hz and play back at 60. Every slow-motion frame is a
+    // fresh pose from the same pointer tracking and dynamics as the app.
+    static func gaitStudy(_ url: URL, _ renderer: Renderer, _ background: CGImage) throws {
+        let raw = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: raw) }
+        let movie = try Movie(raw, 1280, 800, 60)
+        var m = Motion(spontaneous: false)
+        var cursor = CGPoint(x: 450, y: 500)
+        let field = CGRect(x: 0, y: 0, width: 4800, height: 1080)
+        for i in 0..<780 {
+            try autoreleasepool {
+                let t = Float(i) / 120
+                let speed = 1.71 + 3.21 * ease((t - 2.3) / 0.55) + 6.69 * ease((t - 4.12) / 0.65)
+                cursor.x += CGFloat(speed / 3)
+                m.update(pointer: cursor, frame: field, scale: 1, time: Double(t), reduced: false)
+                if i < 60 { return }
+                var view = m.pose
+                view.yaw -= 0.73 * (1 - ease((t - 0.86) / 1.31))
+                let travel = (m.feet.x - 450) / 40
+                let shot = Shot(
+                    pose: view, portrait: false, offset: 0.49, zoom: 2.34, focus: 1.501,
+                    tilt: 0.092, pan: travel)
+                try movie.append(shot.photo(renderer, background), index: i - 60)
+            }
+        }
+        try movie.finish()
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: raw)
+        } else {
+            try FileManager.default.moveItem(at: raw, to: url)
+        }
+    }
+
+    static func save(_ frame: CGImage, _ path: URL) throws {
+        guard let data = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
+            throw ExportError.path
+        }
+        try data.write(to: path, options: .atomic)
+    }
+}

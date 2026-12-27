@@ -1,0 +1,561 @@
+import AppKit
+import Metal
+import QuartzCore
+
+private let shader = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct Vertex { float4 pos, normal, tint, strand; };
+    struct Output {
+        float4 pos [[position]];
+        float3 color, normal, local;
+        float material;
+        float4 detail;
+    };
+    struct Settings { float4 gaze, camera, state, movement, expression, spine; };
+    float4 project(float3 p, constant Settings &u) {
+        float a = u.camera.z;
+        float y = p.y*cos(a)-p.z*sin(a);
+        return float4(p.x/u.camera.x, (y-u.camera.w)/u.camera.y, 0.5-0.088*(p.z*cos(a)+p.y*sin(a)),1);
+    }
+    float sq(float a) { return a*a; }
+    float bell(float a) { return exp(-a*a); }
+
+    inline Output deform(uint id, constant Settings &u, constant float4x4 *bones,
+                         device const Vertex *model, bool fur) {
+        Vertex v = model[fur ? id/7 : id];
+        int b = int(v.pos.w);
+        float4x4 m = bones[b];
+        float3x3 r = float3x3(m[0].xyz,m[1].xyz,m[2].xyz);
+        float3 p = (m * float4(v.pos.xyz,1)).xyz;
+        float3 t = v.normal.xyz;
+        float3 n = normalize(r*(t/max(float3(0.0001),float3(dot(r[0],r[0]),dot(r[1],r[1]),dot(r[2],r[2])))));
+        float3 rgb = v.tint.xyz;
+        if (b==11 || b==12 || b==17 || b==18) {
+            // Continuous cubic curves through the joints, including the forepaw
+            // and hock. Skin, normals and coat share the same moving frame.
+            bool hind=b>=17;
+            float s=v.pos.y;
+            float j=hind ? 0.411:0.456, k=hind ? 0.762:0.895;
+            float3 a=m[0].xyz, e=m[1].xyz, w=m[2].xyz, f=m[3].xyz;
+            float3 de=(w-a)*0.43, dw=(f-e)*(hind ? 0.39:0.21);
+            float3 c0,c1,v0,v1;
+            float q;
+            if(s<j) {
+                c0=a; c1=e; v0=e-a; v1=de; q=s/j;
+            } else if(s<k) {
+                c0=e; c1=w; v0=de; v1=dw; q=(s-j)/(k-j);
+            } else {
+                c0=w; c1=f; v0=dw*(hind ? 0.8:0.54); v1=f-w; q=(s-k)/(1-k);
+            }
+            float3 center=mix(c0,c1,q*q*(3-2*q))+q*(1-q)*((1-q)*v0-q*v1);
+            float3 axis=normalize(6*q*(1-q)*(c1-c0)+(1-4*q+3*q*q)*v0+(3*q*q-2*q)*v1+float3(0,-0.00001,0));
+            float3 z=normalize(cross(axis,float3(1,0.0001,0)));
+            float3 x=cross(z,axis);
+            float4x4 root=bones[b+2];
+            float3x3 basis=float3x3(root[0].xyz,root[1].xyz,root[2].xyz);
+            r=basis*float3x3(x,axis,z);
+            p=(root*float4(center,1)).xyz+r*float3(v.pos.x,0,v.pos.z);
+            n=normalize(r*t);
+        }
+        if (b==1 || b==2) {
+            // Flex the entire back between pelvis and shoulders, including roots.
+            // The raised shoulder blade travels under the coat on the loaded side.
+            float along=v.pos.y;
+            float3 slope=float3(0);
+            if (b==1) {
+                float arch = u.spine.x;
+                float bow = 1.0-along*along;
+                p.y+=arch*bow;
+                slope=2.0*along*arch*r[1]/max(dot(r[1],r[1]),0.001);
+            } else {
+                float ridge=dot(u.spine.yz,float2(saturate(-v.pos.x*3),saturate(v.pos.x*3)));
+                float lift=ridge*smoothstep(-0.24,0.38,along);
+                p.y+=lift;
+                p+=r[0]*(v.pos.x*lift);
+            }
+            n=normalize(n+slope*n.y);
+        }
+        float3 view = float3(0,sin(u.camera.z),cos(u.camera.z));
+        // Every vertex of a strand shares its root normal. Reject the whole
+        // ribbon before computing the curve, lighting and face deformation.
+        if (fur && dot(n,view)<-0.72) {
+            Output hidden = {};
+            hidden.pos=float4(2,2,2,1);
+            return hidden;
+        }
+        float4 detail = float4(0);
+        if (!fur && v.normal.w==2) {
+            // Move the lid margins over the eye. The iris stays round as it disappears.
+            float x=v.pos.x, y=v.pos.y, d=v.pos.z, rad=v.strand.x;
+            float close=smoothstep(0.0,1.0,max(u.gaze.w,d<0 ? u.expression.x:0.0));
+            float h=y*(1.0-0.175*x*x)*(y<0.0 ? 0.075:0.081);
+            float corner=x*d;
+            h*=(1-0.091*max(0.0,-corner))*(1.0-0.941*close);
+            h-=0.013*close*max(0.0,1.0-x*x)+0.009*sq(min(0.0,corner));
+            float px=x*0.109;
+            float py=h + px*d*0.112;
+            float depth=0.514-0.395*px*d-3.41*(px*px+h*h)-0.162*min(h,0.0);
+            float3 local=float3(d*0.236+px,0.029+py,depth);
+            p=(m*float4(local,1)).xyz;
+            n=normalize(r*normalize(float3(px*7.5+d*0.21,h*7.4,1.0)));
+            t=float3(px/0.109,h/0.109,rad);
+            detail=float4(normalize(transpose(r)*view),d);
+        }
+        if (b==3 && v.normal.w<1.5 && u.expression.z>0.0 && v.pos.y < -0.304) {
+            float3 face=v.pos.xyz;
+            float corner=smoothstep(0.108,0.249,abs(face.x));
+            float jaw=smoothstep(0.304,0.332+0.106*corner,-face.y)*smoothstep(0.08,0.36,face.z);
+            float angle=u.expression.z*jaw;
+            float2 offset=face.yz-float2(-0.191,0.233);
+            float2 swung=cos(angle)*offset+sin(angle)*float2(-offset.y,offset.x);
+            p+=r*float3(0,swung-offset);
+            float gap=sin(3.14159*jaw)*smoothstep(0.0,0.22,u.expression.z)*(1.0-corner);
+            p-=r*float3(0,0,0.107*gap);
+            rgb=mix(rgb,float3(0.163,0.044,0.052),gap);
+        }
+        if (!fur && b==6) {
+            // Curl the tip up for a nose lick, or across to the raised paw when washing.
+            float reach=u.movement.w, wash=u.movement.x;
+            float groom=max(wash,u.expression.w);
+            float s=v.pos.z, curl=reach*(1.0-groom);
+            float bend=smoothstep(0.367,1.0,s);
+            float angle=1.81*bend*curl-0.65*bend*groom;
+            float yawn=u.movement.z*(1.0-reach);
+            float sweep=0.051+0.061*wash-0.074*u.expression.w;
+            float extension=0.082+0.028*yawn+0.235*reach;
+            float3 path=float3(-s*s*reach*sweep,
+                               s*s*(0.151*curl-0.071*reach*groom)+0.012*sin(4*s),
+                               s*extension-0.119*s*s*s*curl);
+            float3 across=float3(0,cos(angle),-sin(angle));
+            path.y-=0.011*yawn*s;
+            float3 local=path+float3(v.pos.x*(1+0.297*yawn),0,0)+v.pos.y*across;
+            p=(m*float4(local,1)).xyz;
+            n=normalize(r*float3(t.x,t.y*across.y-t.z*across.z,t.y*across.z+t.z*across.y));
+        }
+        if(fur) {
+            float3 flow = r*v.strand.xyz;
+            int k=id%7;
+            float f=float(k/2)*0.3333333;
+            float l=length(flow);
+            float seed=v.strand.w;
+            float3 axis=normalize(cross(flow,view)+float3(0.00001));
+            float3 gust=float3(u.state.x*0.132,-0.083*u.movement.y,0.041*abs(u.state.x));
+            float3 curve=l*(0.344*n+float3(0,0.17,0)+seed*0.072*axis);
+            float3 bend=gust*l*smoothstep(0.02,0.29,l);
+            if (b<=2) {
+                float lag=u.spine.w*(1.0+0.32*sin(6.0*v.pos.y+v.pos.x*3.0));
+                bend.y+=lag*l*smoothstep(0.05,0.24,l);
+            }
+            float3 tangent=normalize(flow+curve*(1.0-2.0*f)+bend*2.0*f);
+            float3 wing=normalize(cross(tangent,view)+0.00001);
+            float width=v.tint.w*(1.0-f*0.88);
+            if (k==6) width=0.0;
+            if (k<2) width*=0.76;
+            p+=f*flow+f*(1.0-f)*curve+f*f*bend+wing*width*(k%2==0?-1.0:1.0);
+            if(b==2 || b==1) {
+                float phase=sin(v.pos.x*21+v.pos.z*17+v.pos.y*6);
+                p+=l*(0.047*phase*sin(5.82*f))*axis;
+            }
+            float root=smoothstep(0.027,0.215,l);
+            rgb*=0.924+0.104*f-0.096*(1-f)*root+0.019*seed;
+            n=normalize(n+axis*seed*0.1);
+            detail=float4(tangent,f);
+        }
+        if (b<=3 || (b>=9 && b<23) || b==30 || b==31 || b>=\(tailIndex)) {
+            float3 dh=p-bones[3][3].xyz;
+            float3 dc=p-bones[2][3].xyz;
+            float3 db=p-bones[1][3].xyz;
+            float ao=1.0;
+            if(b<3 || b>=11) ao-=(b<3 ? 0.168:0.26)*saturate((1.04-length(dh))*2.5);
+            if(b!=2) ao-=(b==1 ? 0.078:0.171)*saturate((0.84-length(dc))*3.1);
+            if(b!=1 && b!=0) ao-=0.116*saturate((0.89-length(db))*2.9);
+            if(b==2) ao+=0.074;
+            if(b==3) {
+                ao+=0.023;
+                float3 face=v.pos.xyz;
+                if(v.normal.w<1.5) {
+                    float muzzle=bell((face.y+0.295)*10)*bell(face.x*4.3)*smoothstep(0.26,0.61,face.z);
+                    ao+=0.178*muzzle;
+
+                    float2 eye=(float2(abs(face.x),face.y)-float2(0.236,0.029))/float2(0.11,0.075);
+                    float lidShadow=bell((length(eye)-1.01)*2.8)*smoothstep(0.36,0.465,face.z);
+                    ao-=0.148*lidShadow*(1.0-u.gaze.w);
+                }
+            }
+            if(b<3 || (b>=11 && b<23)) {
+                float3 toKey=normalize(float3(-0.74,0.86,0.71));
+                float occluder=max(0.0,dot(-dh,toKey));
+                float penumbra=length(dh+occluder*toKey);
+                ao-=0.168*smoothstep(0.0,0.8,occluder)*(1-smoothstep(0.23,1.03,penumbra));
+            }
+            if(b!=3 && (b<9 || b>10)) p.y=max(p.y,0.01+min(p.y,0.0)*0.046);
+            rgb *= ao*(0.67+0.33*smoothstep(-0.04,0.26,p.y));
+        }
+        Output o;
+        o.pos=project(p,u);
+        if(m[3].w==0) o.pos=float4(2,2,2,1);
+        if (v.normal.w==0 && b==3) { detail=float4(v.pos.xyz,2); }
+        o.normal=n; o.local=t; o.material=v.normal.w; o.detail=detail; o.color=rgb;
+        return o;
+    }
+
+    vertex Output model(uint id [[vertex_id]],constant Settings &u [[buffer(0)]],
+                        constant float4x4 *bones [[buffer(1)]],device const Vertex *vertices [[buffer(2)]]) {
+        return deform(id,u,bones,vertices,false);
+    }
+
+    struct Fiber {
+        float4 pos [[position]];
+        half3 color, normal;
+        half4 detail;
+    };
+    vertex Fiber hair(uint id [[vertex_id]],constant Settings &u [[buffer(0)]],
+                      constant float4x4 *bones [[buffer(1)]],device const Vertex *vertices [[buffer(2)]]) {
+        Output o=deform(id,u,bones,vertices,true);
+        return Fiber{o.pos,half3(o.color),half3(o.normal),half4(o.detail)};
+    }
+
+    float3 eye(Output o, float3 v, constant Settings &u) {
+        float3 n=normalize(o.normal);
+        float2 xy=o.local.xy;
+        float rad=o.local.z;
+        float side=o.detail.w;
+        float3 localView=o.detail.xyz;
+        float2 shift=0.137*localView.xy-float2(side*0.037,0.0);
+        float2 q=xy-u.gaze.xy*0.98-shift;
+        q.x*=1.0+0.3*abs(localView.x);
+        float r=length(q), a=atan2(q.y,q.x);
+        float streak=0.56*sin(92*a+sin(a*14)+2*r)+0.45*sin(149*a+sin(37*a)+1.2*r);
+        float cold=0.5+0.5*sin(a*14+sin(a*37)+r*8.0);
+        float3 iris=mix(float3(0.055,0.083,0.126),float3(0.368,0.478,0.594),saturate(0.458-q.y*0.85));
+        iris*=0.918+0.064*streak+0.153*cold+0.069*sin(a*4+sin(16*r));
+        iris=mix(iris,float3(0.122,0.172,0.196),0.45*bell((r-0.53)*9));
+        float3 border=float3(0.099,0.088,0.091);
+        iris=mix(iris,border,smoothstep(0.693,0.928,r));
+        float dilation=clamp(u.gaze.z,0.23,0.58);
+        float pupil=length(q/float2(0.156+1.13*dilation,0.398+0.56*dilation));
+        float3 color=mix(float3(0.024,0.021,0.028),iris,smoothstep(0.93,1.044,pupil));
+        // A broad reflected skylight and a narrower, offset reflection off the cornea.
+        float3 refl=reflect(-v,n);
+        float fres=pow(1.0-saturate(dot(n,v)),3.0);
+        float2 glint=xy-0.29*localView.xy+float2(side*0.048,0.0);
+        glint.y+=0.079*glint.x;
+        float window=exp(-pow(abs((glint.x+0.16)*4.6),4.0)-pow(abs((glint.y-0.288)*7.6),4.0));
+        float catchlight=exp(-sq((glint.x+0.391)*17)-sq((glint.y+0.133)*21));
+        float spark=exp(-sq((glint.x-0.315)*17)-sq((glint.y+0.28)*15));
+        float sky=smoothstep(-0.12,0.92,refl.y);
+        float bounce=exp(-sq((glint.x-0.073)*4.46)-sq((glint.y+0.185)*7.1));
+        color+=float3(0.161,0.164,0.182)*bounce;
+        float wet=bell((rad-0.909)*38.0)*saturate(-xy.y*1.39)*0.077;
+        color*=(0.99-0.46*smoothstep(0.045,0.63,xy.y))*(1.0-0.37*smoothstep(0.75,0.98,rad));
+        color+=float3(0.042,0.05,0.073)*sky+float3(0.31,0.36,0.43)*fres;
+        color+=float3(0.84,0.935,1.0)*(0.182*window+0.841*catchlight+0.193*spark+wet);
+        float upper=smoothstep(-0.18,0.13,xy.y);
+        float3 liner=mix(float3(0.133,0.104,0.091),border,upper);
+        float3 end=mix(color,liner,smoothstep(0.829,0.99,rad));
+        float lid=smoothstep(0.795,0.98,max(u.gaze.w,side<0 ? u.expression.x:0.0));
+        end=mix(end,float3(0.162,0.107,0.114),lid);
+        end*=1-0.17*upper*smoothstep(0.72,1.0,rad);
+        return end*(0.89+0.128*dot(n,normalize(float3(-0.62,0.54,0.74))));
+    }
+
+    inline float4 illuminate(Output o,constant Settings &u) {
+        float3 n=normalize(o.normal);
+        float3 v=float3(0,sin(u.camera.z),cos(u.camera.z));
+        float3 sun=normalize(float3(-0.74,0.86,0.71));
+        float3 back=normalize(float3(0.8,0.66,-0.48));
+        float d=dot(n,sun);
+        float nv=saturate(dot(n,v));
+        float3 c=o.color;
+        if(o.material>1.5 && o.material<2.5) return float4(eye(o,v,u),1);
+        if(o.material>4.5) return float4(1.0,0.02+0.91*pow(nv,10.0),0.11+0.72*pow(nv,9.0),1);
+        if(o.material>2.5 && o.material<3.5) return float4(c*0.682,1);
+        float3 light=float3(0.686,0.66,0.618)+0.09*n.y;
+        light+=float3(0.262,0.252,0.232)*d+float3(0.029,0.039,0.052)*saturate(n.x);
+        float edge=pow(1-nv,2.2);
+        float rim=pow(saturate(dot(n,back)),2.6);
+        float3 lit=c*light+float3(1.0,0.91,0.78)*(0.147*rim+0.067*edge);
+        if(o.material>0.5 && o.material<1.5) {
+            float3 halfVector=normalize(sun+v);
+            float lobe=pow(saturate(1-sq(dot(o.detail.xyz,halfVector)+0.13)),18.0);
+            lit+=float3(1,0.918,0.85)*(0.055*lobe+0.043*edge)*o.detail.w;
+        }
+        if(o.material<0.5 && o.detail.w>1) {
+            float2 coord=o.detail.xy;
+            float a=atan2(coord.y+0.18,coord.x);
+            float b=length(coord+float2(0,0.18));
+            float grain=sin(a*291+76*b+sin(a*56))+sin(a*507+65*b+sin(34*b));
+            lit *= 1+grain*0.046;
+        }
+        if(o.material>3.5) {
+            float2 pore=o.local.xy;
+            float bumps=sin(87*pore.x+sin(22*pore.y))*sin(91*pore.y-1.66*cos(pore.x*23));
+            float shine=pow(saturate(dot(n,normalize(sun+v))),23.0);
+            lit+=0.065*shine+bumps*(0.021+0.03*shine);
+        }
+        return float4(lit,1);
+    }
+    fragment float4 shade(Output o [[stage_in]],constant Settings &u [[buffer(0)]]) {
+        return illuminate(o,u);
+    }
+    fragment float4 silk(Fiber f [[stage_in]],constant Settings &u [[buffer(0)]]) {
+        Output o={};
+        o.material=1;
+        o.normal=float3(f.normal);
+        o.color=float3(f.color);
+        o.detail=float4(f.detail);
+        return illuminate(o,u);
+    }
+    vertex float4 floorVertex(uint id [[vertex_id]]) {
+        return float4(id==1 ? 3:-1,id==2 ? 3:-1,0.95,1);
+    }
+    // The fine guard hairs are much thinner than a display pixel. Filter the
+    // resolved color and alpha together so the silhouette stays transparent.
+    fragment half4 coatFilter(float4 p [[position]],texture2d<half> frame [[texture(0)]],
+                              constant float& radius [[buffer(0)]]) {
+        constexpr sampler linear(coord::pixel, address::clamp_to_edge, filter::linear);
+        float2 uv=p.xy;
+        half4 sum=frame.sample(linear,uv)*0.22h;
+        for(int i=0;i<6;++i) {
+            float a=float(i)*1.04719755;
+            sum+=frame.sample(linear,uv+radius*float2(cos(a),sin(a)))*0.1h;
+            sum+=frame.sample(linear,uv+radius*2.21*float2(cos(a+0.52),sin(a+0.52)))*0.03h;
+        }
+        return sum;
+    }
+    fragment float4 shadow(float4 p [[position]],constant Settings &u [[buffer(0)]],
+                           constant float4x4 *bones [[buffer(1)]]) {
+        float2 q=(p.xy/u.state.zw-0.5)*float2(2*u.camera.x,-2*u.camera.y);
+        q.y+=u.camera.w;
+        float y=q.y+0.048;
+        float a=exp(-38*y*y-1.53*q.x*q.x)*0.24;
+        if(abs(q.y)<0.68) {
+            // Ground each paw at its projected joint. The shadow spreads as the toes lift.
+            for(int k=0;k<4;k++) {
+                int index=k<2 ? k+15:k+19;
+                float3 joint=bones[index][3].xyz;
+                float height=max(0.0,joint.y-0.135);
+                float2 delta=q-float2(joint.x,-(joint.z+0.052)*sin(u.camera.z));
+                float2 size=float2(0.213,0.059)+float2(0.14,0.081)*height;
+                float2 uv=delta/size;
+                a+=0.442*exp(-dot(uv,uv)-height*4.5);
+            }
+            for(int i=\(tailIndex+4);i<\(boneCount);i+=3) {
+                float3 tail=bones[i][3].xyz;
+                float2 uv=(q-float2(tail.x,-tail.z*sin(u.camera.z)))/float2(0.308,0.084);
+                a+=0.161*exp(-dot(uv,uv)-4*max(0.0,tail.y-0.21));
+            }
+        }
+        if(u.expression.y>0.0) {
+            float2 under=(q-float2(-1.241,-0.417*sin(u.camera.z)))/float2(0.282,0.064);
+            a+=0.391*u.expression.y*exp(-dot(under,under));
+        }
+        a=min(0.635,a)*saturate(u.state.y);
+        return float4(float3(0.105,0.071,0.14)*a,a);
+    }
+    """
+
+struct Camera {
+    var halfWidth: Float = 3.8
+    var halfHeight: Float = 2.1
+    var tilt: Float = 0.185
+    var center: Float = 1.49
+}
+
+private enum RenderFailure: LocalizedError {
+    case missingDevice, outOfMemory
+    var errorDescription: String? {
+        switch self {
+        case .missingDevice: return "The Caldas Experience needs a Mac with Metal support."
+        case .outOfMemory: return "Metal couldn't allocate graphics memory. Close some apps and try again."
+        }
+    }
+}
+
+final class Renderer {
+    let gpu: MTLDevice
+    let queue: MTLCommandQueue
+    let surface, coat, floor, filter: MTLRenderPipelineState
+    let mesh, indices, strands, ribbons: MTLBuffer
+    let indexCount, hairCount: Int
+    let depth: MTLDepthStencilState
+    var colorBuffer, depthBuffer, resolved, output: MTLTexture?
+    let samples: Int
+    private let batch = 8192
+
+    init() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw RenderFailure.missingDevice }
+        gpu = device
+        guard let queue = device.makeCommandQueue() else { throw RenderFailure.outOfMemory }
+        self.queue = queue
+        let lib = try device.makeLibrary(source: shader, options: nil)
+        let count = device.supportsTextureSampleCount(4) ? 4 : 1
+        samples = count
+        func pipeline(_ v: String, _ f: String, resolve: Bool = false) throws -> MTLRenderPipelineState {
+            let desc = MTLRenderPipelineDescriptor()
+            desc.vertexFunction = lib.makeFunction(name: v)
+            desc.fragmentFunction = lib.makeFunction(name: f)
+            desc.rasterSampleCount = resolve ? 1 : count
+            desc.colorAttachments[0].pixelFormat = .bgra8Unorm
+            if !resolve { desc.depthAttachmentPixelFormat = .depth32Float }
+            return try device.makeRenderPipelineState(descriptor: desc)
+        }
+        surface = try pipeline("model", "shade")
+        coat = try pipeline("hair", "silk")
+        floor = try pipeline("floorVertex", "shadow")
+        filter = try pipeline("floorVertex", "coatFilter", resolve: true)
+        let ds = MTLDepthStencilDescriptor()
+        ds.isDepthWriteEnabled = true
+        ds.depthCompareFunction = .less
+        guard let depth = device.makeDepthStencilState(descriptor: ds) else { throw RenderFailure.outOfMemory }
+        self.depth = depth
+        let model = Model()
+        func upload<T>(_ array: [T]) throws -> MTLBuffer {
+            try array.withUnsafeBytes { bytes in
+                guard let address = bytes.baseAddress,
+                    let buffer = device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
+                else { throw RenderFailure.outOfMemory }
+                return buffer
+            }
+        }
+        mesh = try upload(model.vertices)
+        indices = try upload(model.elements)
+        strands = try upload(model.hairs)
+        indexCount = model.elements.count
+        hairCount = model.hairs.count
+        // Reuse one set of 16-bit indices for all 260,334 strands.
+        var order = [UInt16]()
+        order.reserveCapacity(batch * 15)
+        for j in 0..<batch {
+            for k in [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6] { order.append(UInt16(j * 7 + k)) }
+        }
+        ribbons = try upload(order)
+    }
+
+    @discardableResult func draw(
+        _ pose: Pose, to texture: MTLTexture, camera: Camera = Camera(), drawable: CAMetalDrawable? = nil
+    ) -> MTLCommandBuffer? {
+        let w = texture.width
+        let h = texture.height
+        if depthBuffer?.width != w || depthBuffer?.height != h {
+            func buffer(_ format: MTLPixelFormat) -> MTLTexture? {
+                let d = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: format, width: w, height: h, mipmapped: false)
+                d.storageMode = gpu.supportsFamily(.apple1) ? .memoryless : .private
+                d.usage = .renderTarget
+                d.sampleCount = samples
+                if samples > 1 { d.textureType = .type2DMultisample }
+                return gpu.makeTexture(descriptor: d)
+            }
+
+            let resolvedColor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+            resolvedColor.storageMode = .private
+            resolvedColor.usage = [.renderTarget, .shaderRead]
+            guard let newDepth = buffer(.depth32Float),
+                let newResolved = gpu.makeTexture(descriptor: resolvedColor)
+            else { return nil }
+            let newColor = samples > 1 ? buffer(.bgra8Unorm) : nil
+            guard samples == 1 || newColor != nil else { return nil }
+            depthBuffer = newDepth
+            resolved = newResolved
+            colorBuffer = newColor
+        }
+        let pass = MTLRenderPassDescriptor()
+        let color = pass.colorAttachments[0]!
+        color.texture = samples > 1 ? colorBuffer : resolved
+        color.loadAction = .clear
+        color.clearColor = MTLClearColorMake(0, 0, 0, 0)
+        color.storeAction = samples > 1 ? .multisampleResolve : .store
+        if samples > 1 { color.resolveTexture = resolved }
+        pass.depthAttachment.texture = depthBuffer
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .dontCare
+        guard let cmd = queue.makeCommandBuffer(),
+            let enc = cmd.makeRenderCommandEncoder(descriptor: pass)
+        else { return nil }
+        let bones = pose.skeleton()
+        let arch = 0.205 * pose.gather - 0.052 * pose.gallop + 0.023 * pose.moving
+        let left = bones[Part.armL.rawValue].columns.0.y
+        let right = bones[Part.armR.rawValue].columns.0.y
+        let ridge = (left - right) * pose.moving * 0.71
+        let lag = pose.moving * (0.049 * sin(2 * pose.phase - 1.1) + 0.134 * pose.gallop * sin(pose.phase))
+        let settings = [
+            Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
+            Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
+            Q(pose.wind, 1 - 0.74 * pose.jump, Float(w), Float(h)),
+            Q(pose.wash, pose.jump, pose.mouth, pose.lick), Q(pose.wink, pose.pile, pose.jawAngle, pose.groom),
+            Q(arch, max(0, ridge), max(0, -ridge), lag),
+        ]
+        settings.withUnsafeBytes {
+            enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0)
+            enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0)
+        }
+        bones.withUnsafeBytes {
+            enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 1)
+            enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1)
+        }
+        enc.setDepthStencilState(depth)
+        enc.setRenderPipelineState(floor)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.setRenderPipelineState(surface)
+        enc.setVertexBuffer(mesh, offset: 0, index: 2)
+        enc.drawIndexedPrimitives(
+            type: .triangle, indexCount: indexCount, indexType: .uint32, indexBuffer: indices, indexBufferOffset: 0)
+        enc.setRenderPipelineState(coat)
+        for start in stride(from: 0, to: hairCount, by: batch) {
+            enc.setVertexBuffer(strands, offset: start * MemoryLayout<Vertex>.stride, index: 2)
+            enc.drawIndexedPrimitives(
+                type: .triangle, indexCount: min(batch, hairCount - start) * 15,
+                indexType: .uint16, indexBuffer: ribbons, indexBufferOffset: 0)
+        }
+        enc.endEncoding()
+        let composite = MTLRenderPassDescriptor()
+        composite.colorAttachments[0].texture = texture
+        composite.colorAttachments[0].loadAction = .dontCare
+        composite.colorAttachments[0].storeAction = .store
+        guard let outputPass = cmd.makeRenderCommandEncoder(descriptor: composite) else { return nil }
+        outputPass.setRenderPipelineState(filter)
+        outputPass.setFragmentTexture(resolved, index: 0)
+        var radius = min(3.4, max(0.51, 0.00294 * Float(h) / (2 * camera.halfHeight)))
+        outputPass.setFragmentBytes(&radius, length: MemoryLayout<Float>.stride, index: 0)
+        outputPass.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        outputPass.endEncoding()
+        if let drawable { cmd.present(drawable) }
+        cmd.commit()
+        if drawable == nil {
+            cmd.waitUntilCompleted()
+            precondition(cmd.error == nil)
+        }
+        return cmd
+    }
+
+    #if OFFLINE_RENDER
+        func snapshot(_ pose: Pose, width: Int, height: Int, camera: Camera = Camera()) -> CGImage {
+            if output?.width != width || output?.height != height {
+                let d = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+                d.storageMode = .shared
+                d.usage = [.renderTarget, .shaderRead]
+                output = gpu.makeTexture(descriptor: d)!
+            }
+            precondition(draw(pose, to: output!, camera: camera) != nil)
+            var pixels = Data(count: width * height * 4)
+            pixels.withUnsafeMutableBytes {
+                output!.getBytes(
+                    $0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height),
+                    mipmapLevel: 0)
+            }
+            return CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: [
+                    .byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue),
+                ],
+                provider: CGDataProvider(data: pixels as CFData)!, decode: nil, shouldInterpolate: true,
+                intent: .defaultIntent)!
+        }
+    #endif
+}
