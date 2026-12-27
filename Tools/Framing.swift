@@ -80,6 +80,18 @@ import AppKit
                 time: t, reduced: false)
             if i % 2 == 0 { check(m.pose, "running \(i)") }
         }
+        var wander = Wander()
+        var jumper = Motion(spontaneous: false)
+        let ledge = Perch(id: 1, left: 510, right: 900, y: 800)
+        wander.ask(.window)
+        for i in 0..<420 {
+            t += 1.0 / 60
+            if i == 195 { wander.ask(.nap) }
+            let step = wander.update(
+                frame: rect, scale: 1, ledges: [ledge], now: t, busy: false, touching: false, reduced: false)
+            jumper.update(pointer: .zero, frame: rect, scale: 1, time: t, reduced: false, route: step)
+            if step.airborne || i % 5 == 0 { check(jumper.pose, "window jump \(i)") }
+        }
         print(count, "3D frames,", clipped, "with edge contact")
         if clipped > 0 { exit(1) }
     }

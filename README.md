@@ -1,6 +1,6 @@
 # The Caldas Experience
 
-Meet Caldas, a 3D Ragdoll kitten who follows your pointer, naps on your desktop and occasionally leaves a mess. Everything from his coat to his purr is generated on your Mac with Swift and Metal.
+Meet Caldas, a 3D Ragdoll kitten who explores your desktop, jumps onto windows and naps by the Dock. Everything from his coat to his purr is generated on your Mac with Swift and Metal.
 
 <img src="docs/caldas.jpg" width="420" alt="Caldas, a cream Ragdoll kitten with blue eyes and a tilted head">
 
@@ -20,7 +20,20 @@ To remove it, choose **Quit The Caldas Experience** in the cat menu and move the
 
 Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over** to watch him flop onto his side. Hold Option and move the pointer slowly across his cheeks to pet him.
 
+## Let Caldas explore
+
+Caldas starts in **Movement → Explore Freely**. He walks along the Dock, stalks an imaginary target, breaks into a sprint and takes breaks to groom or play. He can hop onto a window, peer over the edge and visit a second window. When he gets tired, he comes down, yawns and curls up. He stretches when he wakes.
+
+- Give him room above a window by dragging it down a little. He skips covered ledges and jumps down if you close the window. Smaller sizes fit in tighter spaces.
+- Choose **Movement → Jump onto a Window**, **Walk Along the Dock** or **Nap by the Dock** to see one now. These commands also switch him to free roaming. If the Dock is hidden or on the side, he uses the bottom edge of the usable desktop.
+- Caldas stays on one display while you work on another. Open his menu on the other display and choose **Explore Freely** to bring him there.
+- Hold Option near him to pet him. To bring back the original pointer gestures, choose **Movement → Follow Pointer**. Caldas remembers your choice.
+
+Reduce Motion keeps him in place in free roam and turns off automatic jumps.
+
 ## Try these gestures
+
+The table describes **Follow Pointer** mode. In free roam you can still pet Caldas, turn him with Option and Shift, or play with him from the menu.
 
 | What you do | What Caldas does |
 | --- | --- |
@@ -39,7 +52,7 @@ Caldas lets clicks and drags reach the app underneath. Try click gestures on an 
 
 ## Kitten Antics
 
-The cat menu has 32 animations under **Kitten Antics**. You can choose one or wait for Caldas to try one during a pause. Moving again interrupts a spontaneous antic. A trick you choose plays through unless you select **Back to Following** or another trick. Reduce Motion turns off antics.
+The cat menu has 32 animations under **Kitten Antics**. You can choose one or wait for Caldas to try one during a pause. In Follow Pointer mode, moving again interrupts a spontaneous antic. A trick you choose plays through unless you select **Stop Playing** or another trick. Reduce Motion turns off antics.
 
 | Menu | Try it |
 | --- | --- |
@@ -71,7 +84,7 @@ Each mark uses a small transparent window that redraws only when needed. Once th
 
 ## Play with Caldas
 
-Choose **Play with Caldas** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Caldas in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Back to Following** to stop early.
+Choose **Play with Caldas** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Caldas in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Stop Playing** to stop early.
 
 Opening the app again shows Caldas if you hid him. He stays on the desktop.
 
@@ -89,7 +102,7 @@ At a walk, the shoulder blades slide under the coat and the hind paws land close
 
 The movement references include [eight-week-old Ragdolls at play](https://www.youtube.com/watch?v=I9VXaOzgw18&t=153s) for paw placement and tail movement, [Bowie in slow motion](https://www.youtube.com/watch?v=uHHw-m6kBxE) for weight shifts and [a study of feline hip and knee movement](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0197837) for joint motion. The stride lengths and timing are hand-tuned for this model.
 
-Caldas reads pointer position, button state, scroll movement and modifier keys locally. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses.
+Caldas checks visible window positions to find ledges. He reacts to pointer position, button state and modifier keys locally. Only Follow Pointer listens for scrolling. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses.
 
 ## Build from source
 
@@ -104,7 +117,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 
 | Command | What it does |
 | --- | --- |
-| `./check.sh` | Checks motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
+| `./check.sh` | Checks window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
 | `./render-check.sh` | Renders test poses and checks framing and facial details. |
 | `./benchmark.sh` | Measures GPU time at 1216 × 672 after a warmup. It excludes CPU work and desktop compositing. |

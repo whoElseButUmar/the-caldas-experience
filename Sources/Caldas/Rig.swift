@@ -26,6 +26,7 @@ enum Play: String, CaseIterable {
 struct Pose {
     var t: Float = 0, yaw: Float = 0, turn: Float = 0, pitch: Float = 0, tilt: Float = 0
     var gaze = V.zero, pupil: Float = 0.337, lid: Float = 0, ear: Float = 0, flick: Float = 0
+    var leapPitch: Float = 0, airborne: Float = 0
     var wind: Float = 0, jump: Float = 0, sit: Float = 1, run: Float = 0, phase: Float = 0
     var breath: Float = 0, duck: Float = 0, lie: Float = 0, curl: Float = 0, stretch: Float = 0
     var boxing: Float = 0, roll: Float = 0, wag: Float = 0, swirl: Float = 0, tailDrag: Float = 0
@@ -183,7 +184,7 @@ struct Pose {
         let floorLift = -0.128 * ease(abs(roll) / 0.96)
         let center = V(0, 0.72, 0)
         let axis = position(shift + up * (flight + floorLift)) * rotation(yaw, up)
-        let trunk = axis * position(center) * rotation(roll, front) * position(-center)
+        let trunk = axis * position(center) * rotation(roll, front) * rotation(leapPitch, right) * position(-center)
 
         let hips = pelvis
         let shoulderSwing = -0.046 * walk * sin(phase) + 0.105 * bend - frontLoad + 0.049 * weight

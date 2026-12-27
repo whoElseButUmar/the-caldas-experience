@@ -56,6 +56,12 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var sleeping = false
     private var menuOpen = false
     private var scrollMonitor: Any?
+    private var follows = UserDefaults.standard.bool(forKey: "followPointer")
+    private var wander = Wander()
+    private var habitat: NSScreen?
+    private var ledges = [Perch]()
+    private var scanningWindows = false
+    private var nextScan: TimeInterval = 0
     private let sounds = CatSounds()
     private let desktop = Desktop()
 
@@ -100,6 +106,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         screens = NSScreen.screens
+        nextScan = 0
         desktop.arrange(screens.map { $0.visibleFrame })
     }
 
@@ -125,15 +132,26 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func start() {
         guard !sleeping, !hidden, clock == nil else { return }
-        scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, !self.hidden else { return }
-            self.motion.scroll(Float(event.scrollingDeltaY))
-        }
+        monitorScroll()
         motion = Motion()
+        wander = Wander()
+        nextScan = 0
         desktop.restart()
         lastPaint = 0
         tick()
         panel.orderFrontRegardless()
+    }
+
+    private func monitorScroll() {
+        if let scrollMonitor {
+            NSEvent.removeMonitor(scrollMonitor)
+            self.scrollMonitor = nil
+        }
+        guard follows && !hidden && !sleeping else { return }
+        scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, !self.hidden else { return }
+            self.motion.scroll(Float(event.scrollingDeltaY))
+        }
     }
 
     private func stop() {
@@ -158,10 +176,46 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clock = timer
     }
 
+    private func display(at pt: CGPoint) -> NSScreen? {
+        screens.first(where: { $0.frame.contains(pt) }) ?? NSScreen.main
+    }
+
+    private func perches(on screen: NSScreen) -> [Perch] {
+        guard !reduced, let primary = screens.first else { return [] }
+        return Ledges.visible(in: screen.visibleFrame, scale: scales[selection], desktopTop: primary.frame.maxY)
+    }
+
+    // Keep Window Server calls off the animation timer. Only one scan may
+    // be outstanding, even when the computer is under heavy load.
+    private func scanWindows(on screen: NSScreen, now: TimeInterval) {
+        guard !scanningWindows, let primary = screens.first else { return }
+        scanningWindows = true
+        nextScan = now + (wander.needsFrequentScan ? 0.18 : 1.8)
+        let top = primary.frame.maxY
+        let frame = screen.visibleFrame
+        let scale = scales[selection]
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = Ledges.visible(in: frame, scale: scale, desktopTop: top)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.scanningWindows = false
+                guard !self.follows, !self.hidden, !self.reduced,
+                    self.habitat?.visibleFrame == frame, self.scales[self.selection] == scale
+                else { return }
+                self.ledges = result
+            }
+        }
+    }
+
     @objc private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
         let pt = NSEvent.mouseLocation
-        guard let screen = screens.first(where: { $0.frame.contains(pt) }) ?? NSScreen.main else {
+        if follows || !screens.contains(where: { $0 == habitat }) {
+            habitat = display(at: pt)
+            ledges = []
+            nextScan = 0
+        }
+        guard let screen = habitat else {
             setRate(10)
             return
         }
@@ -173,13 +227,30 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if cleaned { motion.cleanedUp() }
         motion.allowsMoreMesses = desktop.allowsMoreMesses
         let before = motion.state
+        let inspect = NSEvent.modifierFlags.contains(.shift)
+        let near = abs(pt.x - motion.feet.x) < 99 * s && (-15 * s...134 * s).contains(pt.y - motion.feet.y)
+        let interact = !menuOpen && !desktop.cleaning && !wander.inFlight && screen.frame.contains(pt)
+        let pet = follows ? hold : interact && hold && (near || inspect)
+        let tap = follows ? down : interact && near && down
+        var route: WanderStep?
+        if !follows {
+            if !reduced && !menuOpen && !wander.sleeping && now >= nextScan {
+                scanWindows(on: screen, now: now)
+            }
+            let scanning = wander.needsFrequentScan
+            route = wander.update(
+                frame: screen.visibleFrame, scale: s, ledges: ledges, now: now,
+                busy: motion.action != nil || motion.antic != nil, touching: pet || tap, reduced: reduced)
+            if !scanning && wander.needsFrequentScan { nextScan = 0 }
+        }
         motion.update(
-            pointer: pt, frame: screen.visibleFrame, scale: s, time: now, reduced: reduced, down: down, hold: hold,
-            inspect: NSEvent.modifierFlags.contains(.shift))
+            pointer: pt, frame: screen.visibleFrame, scale: s, time: now,
+            reduced: reduced, down: tap, hold: pet, inspect: inspect, route: route)
         sounds.respond(motion.state, action: motion.action, time: now)
         let pose = desktop.record(motion, scale: s, screen: screen.visibleFrame)
         let fast =
-            desktop.cleaning || motion.idle < 0.64 || motion.pose.run > 0.01 || motion.action != nil
+            route?.active == true || desktop.cleaning || motion.idle < 0.64 || motion.pose.run > 0.01
+            || motion.action != nil
             || motion.antic != nil || motion.state == .stretching
         let process = ProcessInfo.processInfo
         let conserve =
@@ -225,7 +296,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         toys.addItem(.separator())
         let cancel = toys.addItem(
-            withTitle: "Back to Following", action: #selector(performTrick(_:)), keyEquivalent: "")
+            withTitle: "Stop Playing", action: #selector(performTrick(_:)), keyEquivalent: "")
         cancel.tag = -1
         cancel.target = self
     }
@@ -252,7 +323,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         list.addItem(.separator())
         let stop = list.addItem(
-            withTitle: "Back to Following", action: #selector(performTrick(_:)), keyEquivalent: "")
+            withTitle: "Stop Playing", action: #selector(performTrick(_:)), keyEquivalent: "")
         stop.tag = -1
         stop.target = self
     }
@@ -260,6 +331,53 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func soundToggle(_ item: NSMenuItem) {
         sounds.toggle()
         item.state = sounds.enabled ? .on : .off
+    }
+
+    private enum Movement: String, CaseIterable {
+        case roam = "Explore Freely"
+        case follow = "Follow Pointer"
+        case walk = "Walk Along the Dock"
+        case jump = "Jump onto a Window"
+        case nap = "Nap by the Dock"
+    }
+
+    private func addMovement(_ menu: NSMenu) {
+        let list = NSMenu()
+        list.autoenablesItems = false
+        menu.addItem(withTitle: "Movement", action: nil, keyEquivalent: "").submenu = list
+        for (index, mode) in Movement.allCases.enumerated() {
+            if mode == .walk { list.addItem(.separator()) }
+            let item = list.addItem(withTitle: mode.rawValue, action: #selector(moveCat(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+        }
+    }
+
+    @objc private func moveCat(_ item: NSMenuItem) {
+        guard Movement.allCases.indices.contains(item.tag) else { return }
+        let mode = Movement.allCases[item.tag]
+        if hidden { toggle() }
+        let screen = display(at: NSEvent.mouseLocation)
+        if follows || screen != habitat {
+            wander = Wander()
+            ledges = []
+        }
+        habitat = screen
+        follows = mode == .follow
+        UserDefaults.standard.set(follows, forKey: "followPointer")
+        monitorScroll()
+        motion.play(nil)
+        nextScan = 0
+        lastPaint = 0
+        switch mode {
+        case .follow: break
+        case .roam: wander.ask(.explore)
+        case .walk: wander.ask(.dock)
+        case .jump:
+            if let screen { ledges = perches(on: screen) }
+            wander.ask(.window)
+        case .nap: wander.ask(.nap)
+        }
     }
 
     private func installMenu() {
@@ -299,6 +417,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.tag = i
             item.state = (selection == i ? .on : .off)
         }
+        addMovement(menu)
         addPlayMenu(menu)
         addAntics(menu)
         menu.addItem(withTitle: "Clean Up Everything", action: #selector(clearMarks), keyEquivalent: "").target =
@@ -327,6 +446,18 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menuOpen = true
         desktop.pause(true)
+        if let modes = menu.item(withTitle: "Movement")?.submenu {
+            modes.item(withTitle: Movement.roam.rawValue)?.state = follows ? .off : .on
+            modes.item(withTitle: Movement.follow.rawValue)?.state = follows ? .on : .off
+            modes.item(withTitle: Movement.walk.rawValue)?.isEnabled = !reduced
+            modes.item(withTitle: Movement.nap.rawValue)?.isEnabled = !reduced
+            let jump = modes.items.first {
+                $0.action == #selector(moveCat(_:)) && Movement.allCases[$0.tag] == .jump
+            }
+            let available = display(at: NSEvent.mouseLocation).map { !perches(on: $0).isEmpty } ?? false
+            jump?.title = available || reduced ? Movement.jump.rawValue : "No Window in Reach"
+            jump?.isEnabled = available
+        }
         menu.item(withTitle: "Clean Up Everything")?.isEnabled = desktop.hasMarks
         menu.item(at: 0)?.title = visibility.title
         menu.item(withTitle: "Cat Sounds")?.state = sounds.enabled ? .on : .off
@@ -342,6 +473,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func resize(_ sender: NSMenuItem) {
         guard scales.indices.contains(sender.tag) else { return }
+        nextScan = 0
+        ledges = []
         selection = sender.tag
         UserDefaults.standard.set(selection, forKey: "sizeIndex")
         for item in sizes.items { item.state = item.tag == selection ? .on : .off }

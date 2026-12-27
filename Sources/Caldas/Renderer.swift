@@ -485,7 +485,7 @@ final class Renderer {
         let settings = [
             Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
             Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
-            Q(pose.wind, 1 - 0.74 * pose.jump, Float(w), Float(h)),
+            Q(pose.wind, (1 - 0.74 * pose.jump) * (1 - pose.airborne), Float(w), Float(h)),
             Q(pose.wash, pose.jump, pose.mouth, pose.lick), Q(pose.wink, pose.pile, pose.jawAngle, pose.groom),
             Q(arch, max(0, ridge), max(0, -ridge), lag),
         ]

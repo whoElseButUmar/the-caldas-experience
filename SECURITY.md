@@ -6,9 +6,11 @@ Use [GitHub’s private vulnerability reporting form](https://github.com/whoElse
 
 ## What the app does
 
-The app polls the pointer location, primary mouse button and modifier state, and listens for scroll-wheel changes so the kitten can react across apps. The desktop overlays let clicks reach the app underneath. Hold Option and move without clicking when cleaning up.
+The app polls the pointer location, primary mouse button and modifier state. It listens for scroll-wheel changes only in Follow Pointer mode. The desktop overlays let clicks reach the app underneath. Hold Option and move without clicking when cleaning up.
 
-The app stores size and sound preferences locally. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It makes no network requests. It has no updater, login item, privileged installer or persistent helper.
+While Caldas explores or the menu checks whether a jump is possible, the app asks macOS for a list of visible windows. It checks window numbers, positions, sizes, stacking order, opacity and process IDs to find exposed edges and skip its own windows. It ignores window titles and contents. It keeps possible landing spots in memory.
+
+The app stores size, movement and sound preferences locally. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It makes no network requests. It has no updater, login item, privileged installer or persistent helper.
 
 ## Checking a release
 

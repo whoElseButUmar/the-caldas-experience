@@ -78,7 +78,7 @@ struct Motion {
         if item == .poop { pottyCooldown = 240 }
     }
 
-    private mutating func schedule(_ dt: Float, interrupted: Bool, reduced: Bool, canBite: Bool) {
+    private mutating func schedule(_ dt: Float, interrupted: Bool, reduced: Bool, canBite: Bool, allowNew: Bool) {
         cooldown = max(0, cooldown - dt)
         pottyCooldown = max(0, pottyCooldown - dt)
         wheelHint = max(0, wheelHint - dt)
@@ -93,7 +93,7 @@ struct Motion {
             }
             return
         }
-        guard spontaneous, !reduced, action == nil, !interrupted else { return }
+        guard allowNew, spontaneous, !reduced, action == nil, !interrupted else { return }
         if idle > napLength {
             napLength = Float.random(in: 39...77)
             wake = 0
@@ -153,7 +153,7 @@ struct Motion {
 
     mutating func update(
         pointer: CGPoint, frame: CGRect, scale s: CGFloat, time: Double, reduced: Bool,
-        down: Bool = false, hold: Bool = false, inspect: Bool = false
+        down: Bool = false, hold: Bool = false, inspect: Bool = false, route: WanderStep? = nil
     ) {
         let reset = previousTime == nil || lastFrame != frame || s != lastSize
         let dt = limit(Float(time - (previousTime ?? time - 1.0 / 60)), 0.001, 0.085)
@@ -166,12 +166,16 @@ struct Motion {
         lastFrame = frame
         lastSize = s
         let pos = V(Float(pointer.x), Float(pointer.y), 0)
-        let delta = reset ? V.zero : pos - last
+        // In free roam only a direct interaction should interrupt a nap or
+        // affect his gait. Ordinary typing, scrolling and distant clicks can continue.
+        let roaming = route != nil
+        let focus = !roaming || hold || down || action != nil && action != .nap
+        let delta = reset || !focus ? V.zero : pos - last
         let v = delta / dt
         let speed = length(v)
         let units = Float(s)
         let move = length(delta) > 0.34
-        if move || reset { last = pos }
+        if move || reset || roaming { last = pos }
         quiet = speed > 19 || reset ? 0 : quiet + dt
         let previous = length(filtered)
         let old = velocity
@@ -180,6 +184,10 @@ struct Motion {
         let pace = length(filtered)
         let oldIdle = idle
         idle = move || down || hold || reset || abs(wheel) > 0.1 ? 0 : idle + dt
+        if route?.awake == true {
+            idle = 0
+            quiet = 0
+        }
         if let act = action, elapsed > act.duration || (act == .nap && speed > 44 && elapsed > 0.54) {
             if act == .nap { wake = 0 }
             action = nil
@@ -187,7 +195,7 @@ struct Motion {
         }
         if oldIdle > 2.2 && idle == 0 {
             variant = (variant + 1) % 3
-            if oldIdle > 11 { wake = 0 }
+            if oldIdle > 11 && !roaming { wake = 0 }
         }
         if reset || move || down || hold { braking = false }
         if reset {
@@ -201,6 +209,10 @@ struct Motion {
         if pointer.x < frame.maxX - 179 * s { leftSide = false }
         if pointer.y > frame.maxY - 151 * s { below = true }
         if pointer.y < frame.maxY - 180 * s { below = false }
+        if roaming {
+            leftSide = false
+            below = false
+        }
         if down && !button {
             trigger(clock - lastClick < 0.32 ? .doubleTap : .swatting, 0.52)
             lastClick = clock
@@ -259,40 +271,54 @@ struct Motion {
         var goal = pos + V(offset * (1 - trailing), below ? -136 : 13, 0) * units
         if anchor { goal = frozen }
         if let antic, !automatic && antic != .nibble && !reset { goal = current }
-        let xPad = min(Float(frame.width) / 2, 140 * units)
+        let xPad = min(Float(frame.width) / 2, (roaming ? 132 : 140) * units)
         let yPad = min(Float(frame.height) - 20, 138 * units)
         let minX = Float(frame.minX) + xPad
         let maxX = Float(frame.maxX) - xPad
-        let minY = Float(frame.minY) + 17 * units
-        let maxY = Float(frame.maxY) - yPad
-        goal.x = limit(goal.x, minX, maxX)
-        goal.y = limit(goal.y, minY, maxY)
-        if length(goal - current) < 4 * units && length(chaseVelocity) < 13 && !reset && !anchor {
-            goal = current
-        }
-        let frequency: Float = 36 - 8 * trailing
-        let decay = exp(-dt * frequency)
-        let error = current - goal
-        let tangent = chaseVelocity + frequency * error
-        var location = goal + (error + dt * tangent) * decay
-        chaseVelocity = (chaseVelocity - frequency * dt * tangent) * decay
-        // Limit pursuit speed so each paw can finish its push against the floor.
-        let speedLimit: Float = 40 * units * 13.6
-        if length(location - current) > speedLimit * dt {
-            location = current + norm(location - current) * speedLimit * dt
-            chaseVelocity = norm(location - current) * speedLimit
-        }
-        if reset || reduced || anchor || length(current - goal) < 0.12 {
-            location = goal
+        let minY = Float(frame.minY) + (roaming ? 0 : 17) * units
+        let maxY = Float(frame.maxY) - (roaming ? min(yPad, 131 * units) : yPad)
+        var location: V
+        if let route {
+            location = V(Float(route.feet.x), Float(route.feet.y), 0)
             chaseVelocity = .zero
+            braking = false
+        } else {
+            goal.x = limit(goal.x, minX, maxX)
+            goal.y = limit(goal.y, minY, maxY)
+            if length(goal - current) < 4 * units && length(chaseVelocity) < 13 && !reset && !anchor {
+                goal = current
+            }
+            let frequency: Float = 36 - 8 * trailing
+            let decay = exp(-dt * frequency)
+            let error = current - goal
+            let tangent = chaseVelocity + frequency * error
+            location = goal + (error + dt * tangent) * decay
+            chaseVelocity = (chaseVelocity - frequency * dt * tangent) * decay
+            // Limit pursuit speed so each paw can finish its push against the floor.
+            let speedLimit: Float = 40 * units * 13.6
+            if length(location - current) > speedLimit * dt {
+                location = current + norm(location - current) * speedLimit * dt
+                chaseVelocity = norm(location - current) * speedLimit
+            }
+            if reset || reduced || anchor || length(current - goal) < 0.12 {
+                location = goal
+                chaseVelocity = .zero
+            }
+            location.x = limit(location.x, minX, maxX)
+            location.y = limit(location.y, minY, maxY)
         }
-        location.x = limit(location.x, minX, maxX)
-        location.y = limit(location.y, minY, maxY)
         feet = CGPoint(x: Double(location.x), y: Double(location.y))
-        let relative = (pos - location) / units
-        if abs(relative.x) > 7 { side = relative.x > 0 ? 1 : -1 }
+        var relative = (pos - location) / units
+        if let route, !focus {
+            side = route.direction
+            let interest = 1 - ease((length(relative - V(0, 53, 0)) - 76) / 92)
+            relative = blend(V(side * 33, 53, 0), relative, interest)
+        } else if abs(relative.x) > 7 {
+            side = relative.x > 0 ? 1 : -1
+        }
         let displacement = (location - current) / (40 * units)
-        let speedOnGround: Float = anchor || reset ? 0 : length(displacement) / dt
+        let speedOnGround: Float =
+            route.map { $0.speed / (40 * units) } ?? (anchor || reset ? 0 : length(displacement) / dt)
         if reset || anchor { groundSpeed = 0 }
         groundSpeed += (speedOnGround - groundSpeed) * (1 - exp(-dt * 19))
         // A flick can end long before the kitten arrives. Brake at his
@@ -318,7 +344,7 @@ struct Motion {
         p.pitch = below ? -0.295 : -0.193
         p.yaw = side * 0.44
         if travel > 0.01 && speedOnGround > 0.02 {
-            let heading = atan2(displacement.x, -displacement.y)
+            let heading = route.map { $0.direction * 1.49 } ?? atan2(displacement.x, -displacement.y)
             p.yaw += angleDifference(heading, p.yaw) * travel
             p.pitch = -0.048 + 0.096 * bound
         }
@@ -366,10 +392,14 @@ struct Motion {
         let canBite = pos.y > minY + 55 * units && pos.y < maxY + 27 * units && pos.x > minX && pos.x < maxX
         schedule(
             dt, interrupted: move || down || hold || reset || anchor || abs(wheel) > 0.1 || travel > 0.16,
-            reduced: reduced, canBite: canBite)
+            reduced: reduced, canBite: canBite && !roaming, allowNew: route?.napAge == nil && route?.awake != true)
 
-        if idle > 0.18 && travel < 0.15 && antic == nil { rest(&p, at: idle) }
-        if leftSide || below || pointer.x < frame.minX + 35 || pointer.y < frame.minY + 25 {
+        if let napAge = route?.napAge {
+            rest(&p, at: 6.5 + napAge)
+        } else if idle > 0.18 && travel < 0.15 && antic == nil {
+            rest(&p, at: idle)
+        }
+        if !roaming && (leftSide || below || pointer.x < frame.minX + 35 || pointer.y < frame.minY + 25) {
             if idle < 1.22 && travel < 0.4 {
                 state = .edge
                 p.tilt = side * 0.27
@@ -467,6 +497,16 @@ struct Motion {
             p.poise = 0
         } else if state == .washing || state == .kneading || state == .shakingOff || state == .yawning {
             p.poise = 0
+        }
+        if let route, action == nil && antic == nil && !anchor && !down {
+            route.pose(&p)
+            if route.airborne {
+                state = .pouncing
+            } else if route.stretch > 0 {
+                state = .stretching
+            } else if route.lookDown > 0 {
+                state = .looking
+            }
         }
         if thanks > 0 {
             thanks = max(0, thanks - dt)
@@ -857,6 +897,8 @@ extension Pose {
         flick = to(flick, v.flick, quick)
         wind = to(wind, v.wind, k)
         jump = to(jump, v.jump, quick)
+        leapPitch = to(leapPitch, v.leapPitch, quick)
+        airborne = v.airborne
         poise = to(poise, v.poise, 1 - exp(-dt * 6.3))
         sit = to(sit, v.sit, sit > v.sit ? k : shift)
         strideLength = to(strideLength, v.strideLength, quick)
