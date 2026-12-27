@@ -4,12 +4,12 @@ import AppKit
     static func main() throws {
         let r = try Renderer()
         for yaw: Float in [-0.43, 0, 0.43] {
-            checkFace(r, Pose(yaw: yaw, pitch: -0.16, tilt: yaw * 0.34))
+            var pose = Pose(yaw: yaw, pitch: -0.16, tilt: yaw * 0.34)
+            checkFace(r, pose)
+            pose.amelia = true
+            checkFace(r, pose)
         }
         checkFace(r, Pose(yaw: 0.493, turn: -0.405, pitch: -0.057, tilt: 0.394))
-        var amelia = Pose(pitch: -0.16)
-        amelia.amelia = true
-        checkFace(r, amelia)
         checkYawn(r)
         let fish = try FinRenderer(device: r.gpu)
         checkDetail(r, fish)
@@ -208,7 +208,7 @@ import AppKit
         let head = pose.skeleton()[Part.head.rawValue]
         let data = frame.dataProvider!.data!
         let pixels = CFDataGetBytePtr(data)!
-        func brightness(_ v: V) -> Int {
+        func sample(_ v: V, channel: Int) -> Int {
             let p = point(head, v)
             let x = Int(400 * (1 + p.x))
             let y = Int(400 * (1 + camera.center - p.y * cos(camera.tilt) + p.z * sin(camera.tilt)))
@@ -217,11 +217,12 @@ import AppKit
                 for i in (x - 2)...(x + 2) {
                     let at = j * frame.bytesPerRow + i * 4
                     precondition(pixels[at + 3] > 240)
-                    total += Int(pixels[at + 1])
+                    total += Int(pixels[at + channel])
                 }
             }
             return total / 25
         }
+        func brightness(_ v: V) -> Int { sample(v, channel: 1) }
         let muzzle = brightness(V(0.079, -0.276, 0.627))
         let nose = brightness(V(0, -0.215, 0.723))
         let lip = brightness(V(0, -0.314, 0.598))
@@ -250,6 +251,13 @@ import AppKit
         precondition(chin + 32 > muzzle, "Dark band under the chin")
         for sign: Float in [-1, 1] {
             precondition(brightness(V(sign * 0.236, 0.029, 0.514)) < 91)
+            if pose.amelia && pose.yaw == 0 {
+                // Sample the blue crescent between the pupil and lower lid.
+                let iris = V(sign * 0.236, -0.052, 0.522)
+                let blue = sample(iris, channel: 0) - sample(iris, channel: 2)
+                print("Amélia lower iris blue above red", blue)
+                precondition(blue > 32, "Missing blue iris below Amélia’s pupil")
+            }
         }
         withExtendedLifetime(data) {}
     }

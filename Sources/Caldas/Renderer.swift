@@ -36,18 +36,31 @@ private let shader = """
             float3 root=v.pos.xyz;
             if (b==3 && v.normal.w<1.5 && (fur || root.z<0.73)) {
                 float y=root.y, x=abs(root.x+0.012*sin(12*y));
-                float blaze=0.046+0.053*smoothstep(0.04,0.47,y)+0.156*smoothstep(0.02,0.3,-y);
+                // Round the forehead and bring the cheeks forward. Keep the
+                // center of the muzzle fixed for nose touches and grooming.
+                float side=smoothstep(0.31,0.58,abs(root.x));
+                float cheek=side*bell((y+0.14)*4.5);
+                float jaw=side*smoothstep(0.14,0.436,-y);
+                float forehead=smoothstep(0.10,0.39,y);
+                p+=r*float3(-root.x*(0.061*cheek+0.285*jaw),0.034*forehead+0.020*jaw,
+                            (0.052*cheek+0.032*forehead)*smoothstep(0.0,0.28,root.z));
+                if(fur) {
+                    v.strand.x*=1.0-0.25*cheek-0.36*jaw;
+                    v.strand.y-=0.28*cheek*abs(v.strand.x);
+                }
+                float blaze=0.052+0.032*smoothstep(0.04,0.47,y)+0.156*smoothstep(0.02,0.3,-y);
                 float edge=x-blaze;
                 float patch=smoothstep(-0.025,0.05,edge)*smoothstep(-0.28,0.098,y+0.064*sin(x*5));
                 patch*=smoothstep(-0.33,0.24,root.z)*(1-smoothstep(0.34,0.64,x));
                 float brow=bell((x-0.237)*5.5)*bell((y-0.055)*6);
-                float3 peach=mix(float3(0.988,0.828,0.726),float3(0.857,0.644,0.542),brow);
+                float3 peach=mix(float3(1.002,0.855,0.775),float3(0.929,0.716,0.627),brow);
                 float3 dye=mix(float3(1.014,0.985,0.959),peach,patch);
                 float variation=fur ? 0.074*v.strand.w : 0.0;
                 float preserve=1.0-smoothstep(-0.326,-0.234,y);
                 rgb=mix(dye*(1.0+variation),rgb,preserve*smoothstep(0.46,0.61,root.z));
             } else if (b==3 && v.normal.w==4) {
-                rgb=float3(0.23,0.113,0.14)+rgb*float3(1.94,1.78,1.71);
+                p-=r[0]*(0.19*root.x);
+                rgb=float3(0.33,0.157,0.183)+rgb*float3(1.88,1.91,1.99);
             } else if (b==9 || b==10) {
                 rgb=mix(float3(0.54,0.32,0.32),float3(1.04,0.81,0.721),saturate((rgb.r-0.33)*1.72));
             } else if (b>=\(tailIndex)) {
@@ -119,13 +132,17 @@ private let shader = """
             float corner=x*d;
             h*=(1-0.091*max(0.0,-corner))*(1.0-0.941*close);
             h-=0.013*close*max(0.0,1.0-x*x)+0.009*sq(min(0.0,corner));
-            float px=x*0.109;
-            float py=h + px*d*0.112;
+            bool amelia=u.coat.z>0.5;
+            float radius=amelia ? 0.119 : 0.109;
+            if(amelia) h*=1.0+0.31*(1.0-close);
+            float px=x*radius;
+            float py=h + px*d*(amelia ? 0.056 : 0.112);
             float depth=0.514-0.395*px*d-3.41*(px*px+h*h)-0.162*min(h,0.0);
+            if(amelia) depth+=0.012+0.87*(px*px+h*h);
             float3 local=float3(d*0.236+px,0.029+py,depth);
             p=(m*float4(local,1)).xyz;
             n=normalize(r*normalize(float3(px*7.5+d*0.21,h*7.4,1.0)));
-            t=float3(px/0.109,h/0.109,rad);
+            t=float3(px/radius,h/radius,rad);
             detail=float4(normalize(transpose(r)*view),d);
         }
         if (b==3 && v.normal.w<1.5 && u.expression.z>0.0 && v.pos.y < -0.304) {
@@ -199,7 +216,11 @@ private let shader = """
             chin=smoothstep(0.316,0.436,-v.pos.y)*smoothstep(-0.08,0.2,v.pos.z)
                 *(1.0-smoothstep(0.16,0.48,abs(v.pos.x)));
         }
-        if (chin>0.0) n=mix(n,view,0.62*chin);
+        if (chin>0.0) {
+            n=mix(n,view,0.62*chin);
+            // Carry the white blaze onto the moving chin as the jaw opens.
+            if(u.coat.z>0.5) rgb*=1.0+float3(0.037,0.058,0.066)*chin;
+        }
         if (b<=3 || (b>=9 && b<23) || b==30 || b==31 || b>=\(tailIndex)) {
             float3 dh=p-bones[3][3].xyz;
             float3 dc=p-bones[2][3].xyz;
@@ -216,7 +237,8 @@ private let shader = """
                     float muzzle=bell((face.y+0.295)*10)*bell(face.x*4.3)*smoothstep(0.26,0.61,face.z);
                     ao+=0.178*muzzle;
 
-                    float2 eye=(float2(abs(face.x),face.y)-float2(0.236,0.029))/float2(0.11,0.075);
+                    float2 lid=u.coat.z>0.5 ? float2(0.119,0.101) : float2(0.11,0.075);
+                    float2 eye=(float2(abs(face.x),face.y)-float2(0.236,0.029))/lid;
                     float lidShadow=bell((length(eye)-1.01)*2.8)*smoothstep(0.36,0.465,face.z);
                     ao-=0.148*lidShadow*(1.0-u.gaze.w);
                 }
@@ -277,13 +299,15 @@ private let shader = """
         float streak=0.56*sin(92*a+sin(a*14)+2*r)+0.45*sin(149*a+sin(37*a)+1.2*r);
         float cold=0.5+0.5*sin(a*14+sin(a*37)+r*8.0);
         float3 iris=mix(float3(0.055,0.083,0.126),float3(0.368,0.478,0.594),saturate(0.458-q.y*0.85));
-        if(u.coat.z>0.5) iris=iris*float3(0.91,0.99,1.14)+float3(0.035,0.05,0.076);
+        bool amelia=u.coat.z>0.5;
+        if(amelia) iris=mix(float3(0.128,0.197,0.36),float3(0.455,0.598,0.806),saturate(0.52-q.y*0.81));
         iris*=0.918+0.064*streak+0.153*cold+0.069*sin(a*4+sin(16*r));
         iris=mix(iris,float3(0.122,0.172,0.196),0.45*bell((r-0.53)*9));
-        float3 border=float3(0.099,0.088,0.091);
-        iris=mix(iris,border,smoothstep(0.693,0.928,r));
+        float3 border=amelia ? float3(0.145,0.115,0.137) : float3(0.099,0.088,0.091);
+        iris=mix(iris,border,smoothstep(amelia ? 0.749 : 0.693,0.928,r));
         float dilation=clamp(u.gaze.z,0.23,0.58);
         float pupil=length(q/float2(0.156+1.13*dilation,0.398+0.56*dilation));
+        if(amelia) pupil*=1.04;
         float3 color=mix(float3(0.024,0.021,0.028),iris,smoothstep(0.93,1.044,pupil));
         // A broad reflected skylight and a narrower, offset reflection off the cornea.
         float3 refl=reflect(-v,n);
@@ -300,9 +324,14 @@ private let shader = """
         color*=(0.99-0.46*smoothstep(0.045,0.63,xy.y))*(1.0-0.37*smoothstep(0.75,0.98,rad));
         color+=float3(0.042,0.05,0.073)*sky+float3(0.31,0.36,0.43)*fres;
         color+=float3(0.84,0.935,1.0)*(0.182*window+0.841*catchlight+0.193*spark+wet);
+        if(amelia) {
+            float daylight=exp(-sq((glint.x+0.26)*8.7)-sq((glint.y-0.29)*9.8));
+            color+=float3(0.81,0.90,1.0)*(0.77*daylight+0.17*window+0.31*spark+wet);
+        }
         float upper=smoothstep(-0.18,0.13,xy.y);
-        float3 liner=mix(float3(0.133,0.104,0.091),border,upper);
-        float3 end=mix(color,liner,smoothstep(0.829,0.99,rad));
+        float3 lower=amelia ? float3(0.446,0.306,0.267) : float3(0.133,0.104,0.091);
+        float3 liner=mix(lower,border,upper);
+        float3 end=mix(color,liner,smoothstep(amelia ? 0.882 : 0.829,0.99,rad));
         float lid=smoothstep(0.795,0.98,max(u.gaze.w,side<0 ? u.expression.x:0.0));
         end=mix(end,float3(0.162,0.107,0.114),lid);
         end*=1-0.17*upper*smoothstep(0.72,1.0,rad);

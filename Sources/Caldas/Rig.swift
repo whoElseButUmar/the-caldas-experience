@@ -335,7 +335,8 @@ struct Pose {
             let earRoot = head * position(V(d * 0.411, 0.345, -0.046))
             put(
                 l ? .leftEar : .rightEar,
-                earRoot * rotation(swivel, front) * rotation(0.093 - ear * 0.27, right) * rotation(aim, up))
+                earRoot * rotation(swivel, front) * rotation(0.093 - ear * 0.27, right) * rotation(aim, up)
+                    * scale(V(1, amelia ? 1.17 : 1, 1)))
 
             let fore = footfall(d, hind: false)
             let rear = footfall(d, hind: true)
@@ -431,10 +432,10 @@ struct Pose {
                 mount = head * position(bitePoint + V(0, -0.043, 0.047)) * rotation(0.18, front)
             } else {
                 let ear = bones[Part.rightEar.rawValue]
-                let anchor = point(head, V(0.609, 0.323, 0.213))
+                let anchor = point(head, V(0.568, 0.34, 0.237))
                 let twitch = point(ear, V(0.031, 0.14, 0.048)) - point(head, V(0.47, 0.49, -0.028))
                 mount =
-                    position(anchor + 0.33 * twitch) * rotation(yaw + turn + 0.82, up)
+                    position(anchor + 0.33 * twitch) * rotation(yaw + turn + 0.69, up)
                     * rotation(pitch + nod - 0.12, right) * rotation(tilt - 0.132 + 0.25 * flick, front)
                     * scale(V(repeating: size))
             }
