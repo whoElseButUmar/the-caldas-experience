@@ -19,6 +19,7 @@ struct WanderStep {
     var feet: CGPoint
     var direction: Float
     var speed: Float = 0
+    var pivot: Float?
     var flight: Float?
     var crouch: Float = 0
     var impact: Float = 0
@@ -33,7 +34,7 @@ struct WanderStep {
     var napAge: Float?
 
     var airborne: Bool { flight != nil }
-    var active: Bool { airborne || speed > 0 || stretch > 0 || lookDown > 0 || stalk > 0 }
+    var active: Bool { airborne || pivot != nil || speed > 0 || stretch > 0 || lookDown > 0 || stalk > 0 }
 
     func pose(_ p: inout Pose) {
         if speed > 0 {
@@ -81,6 +82,7 @@ struct MeetingPoint {
     let x: CGFloat
     var speed: CGFloat = 106
     var facing: Float = 1
+    var circling = false
 }
 
 struct Wander {
@@ -111,6 +113,7 @@ struct Wander {
     private var direction: CGFloat = 1
     private var target: CGFloat = 0
     private var velocity: CGFloat = 0
+    private var pivotRemaining: CGFloat = 0
     private var cruise: CGFloat = 0
     private var hunting = false
     private var visits = 0
@@ -143,6 +146,11 @@ struct Wander {
         hunting = true
     }
 
+    mutating func clearRequest() {
+        request = nil
+        approach = nil
+    }
+
     mutating func ask(_ command: Request) { request = command }
 
     private mutating func begin(_ next: Phase, for seconds: CGFloat = 0) {
@@ -150,6 +158,7 @@ struct Wander {
         age = 0
         duration = seconds
         velocity = 0
+        pivotRemaining = 0
         hunting = false
     }
 
@@ -283,14 +292,30 @@ struct Wander {
             }
             if !inFlight {
                 let delta = support.clamp(goal) - feet.x
-                let acceleration = 790 * s
-                let desired = min(meeting.speed * s, sqrt(2 * acceleration * abs(delta)))
                 let sign: CGFloat = delta >= 0 ? 1 : -1
-                if direction * sign < 0 { velocity = 0 }
-                velocity += max(-acceleration * dt, min(acceleration * dt, desired - velocity))
+                let acceleration = (meeting.speed > 170 ? 945 : 423) * s
+                let braking = acceleration * (cautious ? 0.76 : 0.91)
+                let reverse = direction * sign < 0 && abs(delta) > 2 * s
+                // Stop and pick up the inside forepaw before changing course.
+                // Tiny corrections at the end of a step need no full pivot.
+                if reverse && !meeting.circling && pivotRemaining == 0 && abs(delta) > 31 * s {
+                    pivotRemaining = 0.43
+                    direction = sign
+                }
+                let pivot = pivotRemaining > 0 ? Float(1 - pivotRemaining / 0.43) : nil
+                pivotRemaining = max(0, pivotRemaining - dt)
+                let remaining = max(0, abs(delta) - velocity * dt * 0.5)
+                let desired = min(meeting.speed * s, sqrt(2 * braking * remaining))
+                let push = CGFloat(ease(((pivot ?? 1) - 0.55) * 2.23))
+                if reverse { velocity = 0 }
+                velocity += max(-braking * dt, min(acceleration * dt, desired * push - velocity))
                 let travel = min(abs(delta), dt * velocity)
                 feet.x += sign * travel
-                direction = abs(delta) > 0.2 ? sign : CGFloat(meeting.facing)
+                if abs(delta) > 0.2 {
+                    direction = sign
+                } else if pivot == nil {
+                    direction = CGFloat(meeting.facing)
+                }
                 phase = .pause
                 duration = 2.4
                 age = 0
@@ -298,6 +323,7 @@ struct Wander {
                 var step = WanderStep(feet: feet, direction: Float(direction))
                 step.speed = Float(travel / max(dt, 0.0001))
                 step.awake = true
+                step.pivot = pivot
                 step.stalk = meeting.speed < 50 && travel > 0 ? 0.51 : 0
                 return step
             }
@@ -340,6 +366,7 @@ struct Wander {
             }
         }
 
+        pivotRemaining = 0
         age += dt
         var step = WanderStep(feet: feet, direction: Float(direction))
         switch phase {

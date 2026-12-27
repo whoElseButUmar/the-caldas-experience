@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // A memory contains only preferences learned from completed encounters.
 // Coordinates, window identifiers and pointer positions stay out of it.
@@ -59,6 +60,57 @@ enum Routine: String, CaseIterable {
     case steal, jealous, ignore, slap, sulk, peace, compete
     case watch, guardFish, startled, fishNap
 
+    var title: String {
+        switch self {
+        case .kiss: return "Touch Noses"
+        case .bump: return "Bump Foreheads"
+        case .cheeks: return "Rub Cheeks"
+        case .rub: return "Brush Past Each Other"
+        case .ears: return "Groom Ears"
+        case .forehead: return "Lick Foreheads"
+        case .twine: return "Twine Tails"
+        case .blink: return "Trade Slow Blinks"
+        case .chin: return "Rest a Chin"
+        case .bury: return "Nuzzle into Fur"
+        case .nest: return "Cuddle Up"
+        case .curl: return "Curl Together"
+        case .pillow: return "Use Amélia as a Pillow"
+        case .tuck: return "Tuck Under His Chin"
+        case .stretch: return "Sleepy Stretch"
+        case .kick: return "Dream Kicks"
+        case .paws: return "Hold Paws"
+        case .windowNap: return "Nap on a Window"
+        case .moonlight: return "Join Caldas’s Nap"
+        case .chase: return "Play Tag"
+        case .wrestle: return "Wrestle"
+        case .ambush: return "Window Ambush"
+        case .tail: return "Catch a Tail"
+        case .bow: return "Steal Amélia’s Bow"
+        case .cursor: return "Catch the Pointer"
+        case .zoom: return "Zoomies"
+        case .hide: return "Dock Hide-and-Seek"
+        case .tumble: return "Groom and Tumble"
+        case .steal: return "Steal the Nap Spot"
+        case .jealous: return "Ask for Attention"
+        case .ignore: return "Play Hard to Get"
+        case .slap: return "Gentle Paw Tap"
+        case .sulk: return "Sit Back-to-Back"
+        case .peace: return "Bring a Peace Offering"
+        case .compete: return "Race to the Pointer"
+        case .watch: return "Watch Finnegan"
+        case .guardFish: return "Stop Caldas’s Paw"
+        case .startled: return "Get Spooked"
+        case .fishNap: return "Nap by Finnegan"
+        }
+    }
+    static let groups: [(String, [Routine])] = [
+        ("Affection", [.kiss, .bump, .cheeks, .rub, .ears, .forehead, .twine, .blink, .chin, .bury]),
+        ("Naps", [.nest, .curl, .pillow, .tuck, .stretch, .kick, .paws, .windowNap, .moonlight]),
+        ("Play", [.chase, .wrestle, .ambush, .tail, .bow, .cursor, .zoom, .hide, .tumble]),
+        ("Mischief", [.steal, .jealous, .ignore, .slap, .sulk, .peace, .compete]),
+        ("With Finnegan", [.watch, .guardFish, .startled, .fishNap]),
+    ]
+    var needsWindow: Bool { self == .windowNap || self == .ambush }
     var sleep: Bool {
         switch self {
         case .nest, .curl, .pillow, .tuck, .stretch, .kick, .paws, .windowNap, .moonlight, .fishNap: return true
@@ -86,14 +138,17 @@ enum Routine: String, CaseIterable {
     var distance: CGFloat {
         switch self {
         case .nest: return 92
-        case .kiss: return 92
-        case .bump: return 84
-        case .cheeks, .rub, .bury, .chin, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap: return 55
+        case .kiss: return 94
+        case .bump: return 91
+        case .bow: return 89
+        case .wrestle: return 97
+        case .cheeks, .rub: return 60
+        case .bury, .chin, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap: return 55
         case .curl: return 69
-        case .paws: return 82
+        case .paws: return 92
         case .moonlight: return 57
         case .twine, .sulk: return 57
-        case .ears, .forehead, .tumble: return 76
+        case .ears, .forehead, .tumble: return 82
         case .blink, .ignore, .startled, .ambush, .chase, .zoom, .hide: return 125
         case .tail: return 114
         default: return 87
@@ -110,6 +165,12 @@ struct Meeting {
     var elapsed: Float = 0
     var waiting: Float = 0
     var settled = false
+    var requested = false
+    var pause: Float = 0
+    var proximity: Float = 0
+    var passing: Float = 0
+    var response: Float = 0.46
+    var followUp: Bool = true
     var delay: Float = 0
     var circles: Float = 0
     var arriving = false
@@ -155,6 +216,8 @@ struct Company {
     var he = Temperament(amelia: false)
     var she = Temperament(amelia: true)
     private(set) var meeting: Meeting?
+    var automatic = true
+    private(set) var requested: Routine?
     private var previous: Double?
     private var remaining: Float = 5.4
     private var last: Routine?
@@ -173,6 +236,7 @@ struct Company {
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
+        automatic = !(defaults?.bool(forKey: "separateActivities") ?? false)
         if let data = defaults?.data(forKey: Self.key),
             let pair = try? JSONDecoder().decode([KittenMemory].self, from: data), pair.count == 2
         {
@@ -181,7 +245,14 @@ struct Company {
         }
     }
 
+    mutating func request(_ routine: Routine) {
+        interrupt()
+        first = false
+        requested = routine
+    }
+
     mutating func interrupt() {
+        requested = nil
         meeting = nil
         answer = nil
         remaining = 7
@@ -198,8 +269,9 @@ struct Company {
         last = m.scene
         meeting = nil
         remaining = Float.random(in: 8...21)
+        if m.requested || !automatic { return }
         switch m.scene {
-        case .kiss where he.memory.naps == 0: answer = .nest
+        case .kiss where he.memory.naps == 0 && she.energy < 0.55: answer = .nest
         case .slap: answer = .sulk
         case .sulk: answer = .peace
         case .steal: answer = .slap
@@ -231,7 +303,7 @@ struct Company {
         }
         if first {
             first = false
-            return .kiss
+            return Bool.random() ? .kiss : .blink
         }
         if reunion <= 0 { return .moonlight }
         if max(he.jealousy, she.jealousy) > 0.24 { return .jealous }
@@ -269,6 +341,8 @@ struct Company {
             reunion = Float.random(in: 480...800)
             meeting.delay = Float.random(in: 122...168)
         }
+        meeting.response = Float.random(in: sheAsked ? 0.32...0.61 : 0.49...0.91)
+        meeting.followUp = Bool.random()
         self.meeting = meeting
     }
 
@@ -307,7 +381,7 @@ struct Company {
             lastSpot = nil
             if meeting != nil { interrupt() }
         }
-        guard !unavailable, !petHim, !petHer, cat.action == nil, cat.antic == nil,
+        guard !unavailable, !petHim, !petHer, cat.action == nil, herMotion.action == nil, cat.antic == nil,
             ground.right - ground.left >= 136 * s
         else {
             if meeting != nil { interrupt() }
@@ -317,7 +391,27 @@ struct Company {
         reunion -= dt
         nightRun -= dt
         remaining -= dt
-        if meeting == nil, remaining <= 0, walk.canMeet, herWalk.canMeet, herMotion.antic == nil,
+        if let requested, !walk.inFlight, !herWalk.inFlight {
+            let shelf = ledges.filter { $0.right - $0.left > 149 * s }.min {
+                abs($0.clamp(cat.feet.x) - cat.feet.x) < abs($1.clamp(cat.feet.x) - cat.feet.x)
+            }
+            self.requested = nil
+            guard !requested.needsWindow || shelf != nil, !requested.needsFish || fish != nil else {
+                return invitations
+            }
+            let side: CGFloat = herMotion.feet.x < cat.feet.x ? -1 : 1
+            let x =
+                requested.needsFish
+                ? (fish?.center.x ?? cat.feet.x)
+                : (requested == .cursor || requested == .compete) ? pointer.x : (cat.feet.x + herMotion.feet.x) / 2
+            invite(
+                requested, sheAsked: requested == .moonlight || (requested != .bow && Bool.random()),
+                ledge: requested.needsWindow ? (shelf ?? ground) : ground, center: x, side: side, scale: s)
+            meeting?.requested = true
+            if requested == .moonlight { meeting?.delay = 2.4 }
+            meeting?.followUp = true
+        }
+        if automatic, meeting == nil, remaining <= 0, walk.canMeet, herWalk.canMeet, herMotion.antic == nil,
             !walk.sleeping, !herWalk.sleeping
         {
             let windows = ledges.filter { $0.right - $0.left > 149 * s }
@@ -337,7 +431,10 @@ struct Company {
             let shelf = scene == .windowNap || scene == .ambush ? windows.randomElement() ?? ground : ground
             var x = asked ? cat.feet.x : herMotion.feet.x
             var side: CGFloat = herMotion.feet.x > cat.feet.x ? 1 : -1
+            // The invited kitten can keep its spot. A declined invitation ends
+            // with a glance across the gap, without a trip across the desktop.
             x += (asked ? 1 : -1) * side * scene.distance * s * 0.5
+            if scene == .ignore && gap > 148 { x = (cat.feet.x + herMotion.feet.x) / 2 }
             if scene == .steal { x = lastSpot ?? x }
             if scene == .cursor || scene == .compete { x = pointer.x }
             let preferred = asked ? she.memory.favoriteSide : -he.memory.favoriteSide
@@ -350,6 +447,20 @@ struct Company {
         }
         guard var m = meeting else { return invitations }
         let scene = m.scene
+        m.proximity = ease(Float((218 - gap) / 143))
+        if scene == .ignore && !m.requested {
+            m.settled = true
+            m.elapsed += dt
+            if m.elapsed > scene.duration {
+                finish(m)
+                return invitations
+            }
+            meeting = m
+            invitations.shared = m
+            invitations.his = MeetingPoint(ledge: walk.perch, x: cat.feet.x, facing: Float(m.side))
+            invitations.hers = MeetingPoint(ledge: herWalk.perch, x: herMotion.feet.x, facing: -Float(m.side))
+            return invitations
+        }
         if scene.needsFish && fish == nil {
             interrupt()
             return invitations
@@ -377,6 +488,10 @@ struct Company {
         var pace: CGFloat = scene.play ? 188 : 105
         var herPace: CGFloat = scene.play ? 157 : 93
         var hisShelf = home
+        let ordered = (herMotion.feet.x - cat.feet.x) * sign
+        let passBy = !m.settled && ordered < 0 && !m.waitingAlone && scene != .moonlight
+        let passGoal = passBy ? ease(Float((169 - gap) / 96)) : 0
+        m.passing += (passGoal - m.passing) * (1 - exp(-dt * (passBy ? 12 : 4)))
         if m.waitingAlone {
             if readyC {
                 m.delay = max(0, m.delay - dt)
@@ -397,7 +512,18 @@ struct Company {
                     herPace = 94
                 }
             }
-            if readyC && readyA && (scene != .moonlight || m.circles >= 2) { m.settled = true }
+            if readyC && readyA && (scene != .moonlight || m.circles >= 2) {
+                m.pause += dt
+                m.settled = m.pause >= 0.23
+            }
+            if scene != .moonlight && !scene.needsWindow && !m.waitingAlone {
+                if m.waiting < m.response && !passBy {
+                    if m.sheAsked { c = cat.feet.x } else { a = herMotion.feet.x }
+                }
+                let slow = CGFloat(m.proximity)
+                pace *= 1 - 0.57 * slow
+                herPace *= 1 - 0.63 * slow
+            }
             if scene == .ambush && !readyA { hisShelf = ground }
             if scene == .steal && !readyA { c = cat.feet.x }
         } else {
@@ -406,26 +532,44 @@ struct Company {
             switch scene {
             case .nest:
                 // They take the final small steps as they lower their heads.
-                let closer = 22 * s * CGFloat(window(m.elapsed, 0.18, scene.duration - 0.16, 1.93))
-                c += closer
-                a -= closer
+                c += 22 * s * CGFloat(window(m.elapsed, 0.71, scene.duration - 0.46, 1.58))
+                a -= 22 * s * CGFloat(window(m.elapsed, 0.05, scene.duration - 0.14, 1.37))
             case .bow, .chase, .zoom, .hide:
-                let run = scene == .bow ? t - 1.4 : t - 0.43
-                if run > 0 && t < 8.4 {
-                    let span = min(359 * s, (home.right - home.left) * 0.47)
+                // The leader commits first. The follower keys off the leader's
+                // actual position and stops short, then leads the return trip.
+                let run = t - (scene == .bow ? 1.64 : 1.03)
+                let turn = scene == .zoom ? CGFloat(1.76) : 2.16
+                if run > 0 && t < 7.9 {
+                    let out = run < turn
+                    let rest = run >= turn && run < turn + 0.35
+                    let leftFirst = scene == .bow || m.sheAsked
+                    let towardLeft = leftFirst == (out || rest)
+                    let room = (home.right - home.left)
+                    let span = min(room * 0.43, (scene == .zoom ? 367 : 287) * s)
                     let pivot = max(home.left + span, min(home.right - span, mid))
-                    let beat: CGFloat = scene == .zoom ? 1.31 : 0.98
-                    let lag: CGFloat = scene == .zoom ? 0.13 : scene == .hide ? 1.08 : 0.53
-                    let lead: CGFloat = scene == .bow || m.sheAsked ? 1 : -1
-                    let direction = sign * lead
-                    c = pivot - direction * span * sin(beat * max(0, run - (lead < 0 ? lag : 0))) - sign * 40 * s
-                    a = pivot - direction * span * sin(beat * max(0, run - (lead > 0 ? lag : 0))) + sign * 40 * s
-                    pace = scene == .zoom ? 402 : 331
-                    herPace = pace * 1.03
-                    if scene == .hide { a = (sin(run * 1.2) > 0 ? home.right : home.left) }
-                } else if scene == .bow && t >= 8.4 && gap > 91 {
-                    m.elapsed -= dt
-                    m.waiting += dt
+                    let direction: CGFloat = towardLeft ? -sign : sign
+                    let destination = pivot + direction * span
+                    let chaseGap = min(room * 0.43, (scene == .hide ? 184 : 134) * s)
+                    let delay = scene == .hide ? 0.79 : 0.29
+                    let pursues = out ? run > delay : run > turn + 0.35 + delay
+                    if towardLeft {
+                        c = destination
+                        a = pursues || rest ? cat.feet.x + sign * chaseGap : herMotion.feet.x
+                    } else {
+                        a = destination
+                        c = pursues || rest ? herMotion.feet.x - sign * chaseGap : cat.feet.x
+                    }
+                    pace = scene == .zoom ? 408 : 292
+                    herPace = pace * (out ? 0.94 : 1.05)
+                } else if t >= 7.9 {
+                    // Rendezvous near the leader instead of racing back to a mark.
+                    if !m.arriving {
+                        m.center = home.clamp((cat.feet.x + herMotion.feet.x) / 2)
+                        m.arriving = true
+                    }
+                    pace = 132
+                    herPace = 121
+                    if t > 8.31 && (!readyC || !readyA) && m.waiting < 28 { m.elapsed -= dt }
                 }
             case .rub:
                 let pass = CGFloat(ease((m.elapsed - 1) / 3.25))
@@ -457,7 +601,8 @@ struct Company {
         invitations.shared = m
         invitations.his = MeetingPoint(ledge: hisShelf, x: c, speed: pace, facing: Float(sign))
         if !m.waitingAlone {
-            invitations.hers = MeetingPoint(ledge: home, x: a, speed: herPace, facing: -Float(sign))
+            invitations.hers = MeetingPoint(
+                ledge: home, x: a, speed: herPace, facing: -Float(sign), circling: m.circles > 0)
         }
         return invitations
     }
@@ -468,7 +613,7 @@ extension Meeting {
         let d = Float(side) * (her ? -1 : 1)
         let first = her == sheAsked
         let t = elapsed
-        let start = max(0, t - (first ? 0 : 0.53))
+        let start = max(0, t - (first ? 0 : response))
         let pulse = window(start, 0.08, 3.83, 0.8)
         let press = window(t, 0.6, 4.23, 0.76)
         let eyes = window(start, 0.56, 2.25, 0.66)
@@ -524,10 +669,23 @@ extension Meeting {
         }
         guard p.airborne == 0 else { return }
         if !settled {
+            p.shift.z += (her ? 0.63 : -0.63) * passing
+            if !scene.play && !scene.needsFish {
+                p.greeting = scene == .moonlight ? -1 : (first ? 1 : 0.26) * proximity
+                p.ear -= 0.11 * proximity
+                p.gaze.x = 0.105 * d
+                p.pitch += proximity * (her ? -0.092 : 0.055)
+                p.tip += 0.41 * sin(p.t * 5.1) * proximity
+            }
             if scene == .moonlight && her && circles > 0 {
                 let arc = 2 * Float.pi * circles
-                p.shift.y += 0.215 * sin(arc)
+                p.greeting = -1
+                p.shift.z -= 0.43 * sin(arc)
                 p.yaw = atan2(d * sin(arc), cos(arc))
+                // Even at the side of the circle she is walking in depth.
+                p.run = 0.295
+                p.phase = arc * 3.5
+                p.strideLength = 1.39
                 p.tilt = 0.11 * sin(arc)
                 p.turn = 0.19 * d
             } else if scene == .ambush && her && p.run < 0.1 {
@@ -535,9 +693,13 @@ extension Meeting {
                 p.pitch = 0.46
                 p.tip = sin(9 * p.t)
             } else if p.run < 0.1 {
-                p.yaw = 0.65 * d
-                p.turn = 0.41 * d
-                p.tilt = (first ? 0.23 : 0.11) * d
+                let watch = ease(waiting / (first ? 0.42 : response))
+                p.sit = ease(waiting / 0.6)
+                let close = scene.distance < 75 ? Float(0.36) : 0.78
+                p.yaw += (d * close - p.yaw) * watch
+                p.turn = 0.39 * d * watch
+                p.tilt = (first ? 0.14 : 0.085) * d * watch
+                p.pitch = her ? -0.23 : 0.017
             }
             if scene == .peace && !her {
                 p.toy = .yarn
@@ -549,7 +711,10 @@ extension Meeting {
         }
         if p.run > 0.14 && scene != .cursor && scene != .compete && scene != .nest {
             if scene == .hide { p.duck += 0.38 }
-            if scene == .rub { p.bend = -d * 0.66 }
+            if scene == .rub {
+                p.bend = -d * 0.43
+                p.shift.z = (her ? 0.51 : -0.51) * window(t, 0.35, 4.51, 0.57)
+            }
             return
         }
         p.sit = 1
@@ -558,15 +723,23 @@ extension Meeting {
         p.pitch = her ? -0.23 : -0.072
         p.tilt = d * 0.084 * sin(2 * start)
         p.gaze.x = d * 0.064
-        p.tip = 0.51 * sin(3.15 * start)
+        p.tip = 0.33 * sin(4.2 * start) * window(start, 0.22, 1.92, 0.41)
+        p.flick += 0.117 * window(start, 1.81, 2.13, 0.1)
         switch scene {
         case .nest:
             let settle = ease((t - (her ? 0.12 : 0.87)) / 1.94) * ease((scene.duration - t) / 2.1)
             nap(settle)
             p.nest = settle
-            p.run *= 1 - settle
-            p.sit *= 1 - p.moving
-            p.yaw = her ? -1.17 : 1.24
+            // They shuffle on folded legs rather than rising into a full
+            // walking stance underneath each other's chins.
+            let shuffle = p.moving * (1 - settle)
+            p.run = 0
+            let step = 0.12 * sin(p.phase)
+            p.left += V(0, max(0, step), 0.15 * cos(p.phase)) * shuffle
+            p.rightPaw += V(0, max(0, -step), -0.15 * cos(p.phase)) * shuffle
+            p.poise = her ? 0.69 : 0.97
+            p.shift.z = (her ? 0.29 : -0.17) * window(t, 0.19, 2.62, 0.89)
+            p.yaw = her ? -0.72 - settle * 0.45 : 0.88 + settle * 0.36
             p.turn = her ? 0.979 * settle : -0.81 * settle
             p.pitch = her ? -0.156 : -0.195
             p.tilt = (her ? 0.23 : 0.32) * settle
@@ -575,39 +748,40 @@ extension Meeting {
         case .kiss, .bump, .cheeks, .rub:
             let bump = scene == .bump
             let brush = scene == .cheeks || scene == .rub
-            p.yaw = d * (brush ? 0.38 : 1.05)
-            p.turn = d * (brush ? 0.04 : 0.282)
-            p.pitch = (her ? -0.26 : -0.02) + (bump ? 0.55 : 0.061) * pulse
-            p.lid = max(p.lid, pulse * 0.97)
-            let lean: Float = brush ? 0.13 : bump ? 0.14 : 0.107
-            p.shift.x += d * lean * pulse
-            p.duck = (her ? 0 : 0.37) * pulse
-            p.tilt += d * (brush ? 0.34 * wave : 0.109) * pulse
-            p.neckReach = (brush ? 0.13 : 0.34) * pulse
-            p.ear = 0.24 * pulse
+            let touch = window(start, 0.11, 3.16, 0.81)
+            let sniff = window(t, 0.57, 1.95, 0.41) * sin(14.1 * start)
+            let glide = ease((start - 0.82) / 1.29)
+            p.yaw = d * (brush ? 0.32 : 0.93 + 0.11 * touch)
+            p.turn = d * (brush ? 0.032 + 0.13 * touch : 0.255 + 0.06 * touch)
+            p.pitch = (her ? -0.215 : 0.022) + (bump ? 0.6 : 0.04) * touch + 0.014 * sniff
+            p.lid = max(p.lid, window(start, 0.76, 2.58, 0.51) * (scene == .kiss ? 0.78 : 0.99))
+            p.weight = d * 0.51 * touch
+            p.duck = (her ? 0.04 : 0.37) * touch
+            p.tilt += d * (brush ? 0.42 - 0.61 * glide : 0.117) * touch
+            p.neckReach = (brush ? 0.17 : 0.39) * touch + 0.047 * sniff
+            if brush { p.shift.z = (first ? 1 : -1) * (0.26 * glide - 0.12) * touch }
+            p.ear = 0.16 * touch
+            if scene == .rub { p.shift.z = (her ? 0.51 : -0.51) * window(t, 0.35, 4.51, 0.57) }
         case .ears, .forehead,
             .tumble where t < 4.6:
-            let giver = (t < 2.85) == first
-            let phase = t < 2.85 ? t : t - 2.85
-            p.yaw = d * (giver ? 1.06 : 0.19)
-            p.turn = d * (giver ? 0.384 : -0.18)
-            p.lid = max(p.lid, giver ? 0.2 : 0.96)
-            p.tilt = d * (giver ? -0.14 : 0.34)
-            p.pitch = giver ? 0.25 : 0.19
-            p.duck = giver ? 0 : 0.64
-            p.poise = giver ? 0.97 : 0.52
-            p.shift.x = d * (giver ? 0.21 : 0.12)
-            if giver {
-                p.neckReach = 0.72
-                if scene == .ears {
-                    p.pitch -= 0.27
-                    p.shift.x -= d * 0.21
-                }
-                lick(phase, 2.73)
-            } else {
-                p.ear = 0.43
-                p.flick = sin(phase * 12) * 0.13
-            }
+            // The recipient ducks before the first stroke. Leave a gap
+            // between bouts so a response does not snap both necks around.
+            let phase = first ? t : t - 3.03
+            let other = first ? t - 3.03 : t
+            let give = window(phase, 0.13, 2.78, 0.51) * (first || followUp ? 1 : 0)
+            let accept = window(other, 0, 2.94, 0.51) * (!first || followUp ? 1 : 0)
+            let ear = scene == .ears
+            p.yaw = d * (0.61 + 0.39 * give - 0.36 * accept)
+            p.turn = d * (0.26 + 0.071 * give - 0.36 * accept)
+            p.lid = max(p.lid, 0.93 * accept)
+            p.tilt = d * (-0.14 * give + 0.35 * accept)
+            p.pitch = (ear ? 0.064 : 0.22) * give + 0.31 * accept
+            p.duck = (her ? 0.51 : 0.73) * accept
+            p.poise = 0.92 - (her ? 0.29 : 0.46) * accept
+            p.neckReach = 0.31 * give
+            p.ear = 0.33 * accept
+            p.flick += sin(other * 12) * 0.13 * accept
+            if give > 0 { lick((phase - 0.37) * (her ? 1.17 : 1.06), 2.31) }
         case .twine, .sulk:
             p.yaw = -d * (scene == .sulk ? 1.36 : 0.74)
             p.turn = -d * 0.24
@@ -626,7 +800,8 @@ extension Meeting {
                 p.flick = 0.19 * wave
             }
         case .chin, .bury, .pillow, .tuck, .stretch, .kick, .windowNap, .fishNap, .paws, .curl, .moonlight:
-            var sleep = ease((t - (scene == .moonlight ? 3.2 : first ? 0.72 : 1.42)) / 1.38)
+            let rise = ease((scene.duration - t - (first ? 0 : 0.54)) / 1.61)
+            var sleep = ease((t - (scene == .moonlight ? 3.2 : first ? 0.72 : 1.42)) / 1.38) * rise
             if scene == .moonlight && t < 3.5 {
                 p.sit = 0.23
                 p.yaw = d * 0.83
@@ -668,14 +843,22 @@ extension Meeting {
                     p.ear += window(t, 7.48, 9, 0.21) * 0.65
                 }
             }
-            if scene == .paws { pat(0.027, 0.209, sleep, her ? 1 : -1) }
+            if scene == .paws {
+                pat(her ? 0.07 : 0.015, 0.336, sleep)
+                p.flank = -d * 0.26 * sleep
+                p.turn = d * 0.09 * sleep
+            }
             p.embrace = d * sleep
         case .chase, .zoom, .hide, .ambush, .tail, .bow:
-            let pounce = window(start, 0, 1.5, 0.41)
+            let pounce = window(start, 0, 1.28, 0.36)
             p.duck = 0.51 * pounce
             p.crouchRear = 0.31 * pounce
             p.pupil = 0.46
-            p.jump = 0.61 * window(start, 1.14, 1.76, 0.31)
+            p.tip = sin(13 * start) * pounce * 0.69
+            if scene == .ambush {
+                p.jump = 0.61 * window(start, 1.14, 1.76, 0.31)
+                pat(0.43, 0.61, window(start, 1.33, 1.99, 0.21))
+            }
             if scene == .tail {
                 if first {
                     pat(0.19, 0.69, max(0, wave))
@@ -686,29 +869,41 @@ extension Meeting {
                 }
             }
             if scene == .bow {
-                let snatch = window(t, 0.4, 1.65, 0.37) + window(t, 8.47, 9.93, 0.39)
-                p.neckReach = snatch
-                p.yaw = d * (her ? 1.38 : 1.29)
-                p.mouth = max(p.mouth, 0.35 * snatch)
-                p.tilt = her ? -d * snatch * 0.39 : 0
-                p.shift.x = snatch * d * 0.28
+                let snatch = window(t, 0.13, 1.63, 0.47) + window(t, 8.33, 9.97, 0.49)
+                p.neckReach = snatch * (her ? 0 : 0.39)
+                p.yaw = d * (her ? 1.06 : 1.11)
+                p.turn = d * (her ? 0.84 : 0.39) * snatch
+                p.duck = (her ? 0.79 : 0.26) * snatch
+                p.crouchRear = 0
+                p.poise = 1 - (her ? 0.72 : 0) * snatch
+                p.mouth = max(p.mouth, (her ? 0 : 0.32) * snatch)
+                p.tilt = her ? 0.22 * snatch : 0.12 * snatch
+                p.pitch = her ? 0.04 * snatch : 0.074 * snatch
             }
             if scene == .hide {
                 p.duck += 0.39
                 p.turn = -d * 0.58
             }
         case .wrestle, .tumble:
-            let beat = (scene == .tumble ? t - 4.6 : t) + (first ? 0 : 0.58)
-            let kick = max(0, sin(beat * 10.7))
-            p.sit = 0
-            p.lie = 0.91
-            p.yaw = d * 1.14
-            p.roll = d * (1.11 + 0.27 * sin(beat * 4.8))
-            p.left += V(0, 0.33, 0.16) * kick
-            p.rightPaw += V(0, 0.29, 0.19) * (1 - kick)
+            let beat = scene == .tumble ? t - 4.6 : t
+            let down = window(beat, first ? 0 : 0.25, 5.39, 0.66)
+            let lead = window(beat, 0.42, 2.01, 0.37)
+            let reply = window(beat, 2.68, 4.91, 0.39)
+            let active = first ? lead : reply
+            let defend = first ? reply : lead
+            let kick = max(0, sin(beat * (her ? 13.5 : 11.8))) * active
+            p.sit = 1 - down
+            p.lie = 0.82 * down
+            p.yaw = d * (0.77 + 0.17 * down)
+            p.turn = d * (0.18 - 0.31 * defend)
+            p.roll = -d * (0.43 * down + 0.47 * defend + 0.19 * kick)
+            p.shift.z = (her ? 0.21 : -0.21) * down
+            p.left += V(0, 0.33, 0.29) * (0.43 * down + kick)
+            p.rightPaw += V(0, 0.34, 0.31) * (0.46 * down + active - kick)
             p.backL = V(0, 0.17, 0.48) * kick
-            p.backR = V(0, 0.27, 0.53) * (1 - kick)
-            p.ear = 0.43
+            p.backR = V(0, 0.27, 0.53) * (active - kick)
+            p.ear = 0.26 * down
+            p.lid = max(p.lid, 0.48 * defend)
         case .cursor, .compete, .watch, .guardFish, .startled:
             if let offset { look(offset) }
             if scene == .cursor || scene == .compete {
@@ -767,5 +962,69 @@ extension Meeting {
             p.ear = 0.59
             p.pupil = 0.51
         }
+    }
+}
+
+// Contact is solved after the two independent motion filters, in the same
+// space as the shared Metal camera. Corrections expire on the next update.
+extension Invitations {
+    func resolve(_ him: inout Motion, _ her: inout Motion) {
+        guard let m = shared, !m.waitingAlone, m.scene != .nest,
+            abs(him.feet.y - her.feet.y) < 2 * scale
+        else { return }
+        let x = Float((her.feet.x - him.feet.x) / (40 * scale))
+        guard abs(x) < 3.4 else { return }
+        let a = him.pose
+        let b = her.pose
+        let size: Float = 0.923
+        let origin = V(x, 0, 0)
+        let ha = a.skeleton()[Part.head.rawValue]
+        let hb = b.skeleton()[Part.head.rawValue]
+        let axis = V(Float(m.side), 0, 0)
+        let delta = origin + size * point(hb, .zero) - point(ha, .zero)
+        let t = m.elapsed
+        var adjust = V.zero
+        var share: Float = 0.48
+        if m.settled {
+            switch m.scene {
+            case .kiss, .bump:
+                let bump = m.scene == .bump
+                let contact = bump ? V(0, 0.21, 0.608) : Model.noseTip
+                let error = origin + size * point(hb, contact) - point(ha, contact)
+                let pressure = window(t, 0.33, 3.72, 0.81)
+                let sniff = window(t, 1.68, 2.27, 0.28)
+                let gap = (bump ? 0.015 : 0.001) + 0.129 * (1 - pressure) + 0.057 * sniff
+                adjust = (error - axis * gap) * window(t, 0, 4.3, 0.54)
+            case .cheeks:
+                let press = window(t, 0.63, 3.42, 0.91)
+                adjust = axis * (dot(delta, axis) - 1.04) * press
+            case .bow:
+                let ribbon = V(0.61, 0.33, 0.21)
+                let error = origin + size * point(hb, ribbon) - point(ha, a.bitePoint + V(0, -0.043, 0.047))
+                adjust = error * (window(t, 0.29, 1.61, 0.42) + window(t, 8.39, 9.93, 0.43))
+                share = 0.61
+            case .ears, .forehead, .tumble:
+                let giver = (t < 2.94) != m.sheAsked
+                let turn: Float = giver ? 1 : -1
+                let lick = giver ? a.lick : b.lick
+                let brow =
+                    m.scene == .ears ? V(axis.x * turn * -0.44, 0.4, 0.11) : V(axis.x * turn * -0.19, 0.32, 0.47)
+                let lip = V(0, -0.314, 0.764)
+                let error = origin + size * point(hb, giver ? brow : lip) - point(ha, giver ? lip : brow)
+                let phase = t < 2.94 ? t : t - 3.03
+                let w = window(phase, 0.28, 2.68, 0.38) * (m.followUp || t < 2.94 ? 1 : 0)
+                adjust = error * w * (0.62 + 0.38 * lick)
+                share = giver ? 0.69 : 0.31
+            default: break
+            }
+        }
+        let dist = length(delta - adjust)
+        let radius: Float = m.scene == .bump ? 0.987 : 1.055
+        if dist < radius && dist > 0.001 {
+            adjust -= (delta - adjust) * ((radius - dist) / dist)
+        }
+        func bounded(_ v: V) -> V { v * min(1, 0.205 / max(0.0001, length(v))) }
+        him.placeHead(bounded(adjust * share))
+        her.placeHead(bounded(adjust * ((share - 1) / size)))
     }
 }

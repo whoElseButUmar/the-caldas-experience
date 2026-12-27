@@ -58,6 +58,9 @@ struct Pose {
     var ribbonSwing: Float = 0
     var embrace: Float = 0
     var nest: Float = 0
+    var contact = V.zero
+    var toeCorrection = SIMD4<Float>.zero
+    var greeting: Float = 0
 
     // Use the same hinge for the chin, the soft tissue and the bite target.
     var jawAngle: Float { 0.492 * limit(mouth + 0.137 * lick) }
@@ -114,7 +117,9 @@ struct Pose {
     private func footfall(_ side: Float, hind: Bool) -> Step {
         let trot = ease((run - 0.295) / 0.347)
         let bound = gallop
-        let stance = 0.63 - 0.14 * trot - 0.183 * bound
+        // Regular walking has a longer forelimb stance. The difference
+        // disappears as diagonal pairs take over at a trot.
+        let stance = (hind ? 0.60 : 0.64) * (1 - trot) + 0.49 * trot - 0.183 * bound
         let beat: Float = side < 0 ? 0 : 0.5 - 0.407 * bound
         let delay: Float = hind ? 0.245 + 0.255 * trot - 0.047 * bound : 0
         let raw = phase / (2 * Float.pi) + beat + delay
@@ -135,6 +140,14 @@ struct Pose {
         let width: Float = hind ? 0.041 + 0.077 * bound : -0.023
         let pos = V(side * width * flex, height * flex, advance) * moving
         return Step(offset: pos, fold: fold, support: weight, swing: arch * arch * moving)
+    }
+
+    // Position along the walking axis before any correction for ground contact.
+    func sole(_ i: Int) -> (Float, Bool) {
+        let rear = i >= 2
+        let step = footfall(i % 2 == 0 ? -1 : 1, hind: rear)
+        let z = rear ? rearTrack + 0.06 * moving - 0.137 * gallop : 0.65 + 0.271 * gallop
+        return (z + step.offset.z, step.swing < 0.0001)
     }
 
     private var rearTrack: Float {
@@ -160,7 +173,8 @@ struct Pose {
         let rest = tailRest < 0 ? max(sit, lie) : tailRest
         let rolling = ease(abs(roll) * 1.9)
         let stream = ease((run - 0.32) / 0.66)
-        let lower = stream + (1 - stream) * (0.19 * abs(bend) + 0.081 * (1 - cos(t * 1.68)))
+        let carried = 0.19 * abs(bend) + 0.081 * (1 - cos(t * 1.68))
+        let lower = stream + (1 - stream) * (carried * (1 - max(0, greeting)) + 0.39 * max(0, -greeting))
         // Extend the tail behind the hips as a counterweight before lift-off.
         let counterbalance = ease(1.54 * jump + 0.83 * crouchRear)
         let drift = tailDrag - 0.25 * bend
@@ -178,7 +192,8 @@ struct Pose {
             let drape = curled + V(0.057 * sway * u, 0.054 * wag * u, 0.042 * sway * u)
             let tipCurl = ease((u - 0.61) / 0.39)
             let swayX = u * (0.32 * sway + drift + 0.104 * sin(phase - 3 * u) * moving)
-            let angle = 0.41 + 1.094 * u + hook * 1.36 * tipCurl - 0.416 * jump
+            let angle =
+                0.41 + max(0, greeting) * (0.36 - 0.29 * u) + 1.094 * u + hook * 1.36 * tipCurl - 0.416 * jump
             lifted += Dynamics.segment * V(0.1, sin(angle), -cos(angle))
             let high = lifted + V(swayX, 0.39 * flick, 0)
             let wave = sin(phase - 3.6 * u + 0.82)
@@ -247,7 +262,8 @@ struct Pose {
 
         let hips = pelvis
         let shoulderSwing = -0.046 * walk * sin(phase) + 0.105 * bend - frontLoad + 0.049 * weight
-        let chestBob = -walk * 0.042 * cos(2 * phase - 1.13) - bound * 0.119 * cos(phase - 0.73)
+        let compression = 0.026 * walk * (bell(5.1 * sin(phase - 0.52)) - 0.18)
+        let chestBob = -compression - walk * 0.042 * cos(2 * phase - 1.13) - bound * 0.119 * cos(phase - 0.73)
         let chestY: Float =
             0.983 + 0.356 * upright + 0.24 * standing + 0.12 * sit - 0.284 * duck - 0.492 * lie - 0.464 * stretch
             + 0.399 * boxing - 0.164 * groom
@@ -295,6 +311,8 @@ struct Pose {
             let rest = amelia ? V(-0.458, 0.956, 0.68) : V(0.313, 1.664, 0.478)
             neck = blend(neck, local(rest + up * (0.009 * breath)), nest)
         }
+        // Move the neck and skull together while the paws keep their support.
+        neck += local(contact)
         let size: Float = 0.872 + (amelia ? 0 : 0.067 * nest)
         let head =
             trunk * position(neck) * rotation(turn, up) * rotation(pitch + nod, right) * rotation(tilt, front)
@@ -319,8 +337,8 @@ struct Pose {
 
             let fore = footfall(d, hind: false)
             let rear = footfall(d, hind: true)
-            let step = fore.offset
-            let hind = rear.offset
+            let step = fore.offset + front * toeCorrection[i]
+            let hind = rear.offset + front * toeCorrection[i + 2]
             let reach = 0.523 - 0.08 * upright + 0.34 * lie + 0.593 * stretch + 0.127 * standing + 0.271 * bound
             var paw = V(d * (0.233 - 0.063 * moving), 0.134, reach) + step
             paw += V(d * 0.036, 0.129, 0.341) * jump

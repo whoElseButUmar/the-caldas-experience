@@ -10,7 +10,7 @@ The app polls the pointer location, primary mouse button and modifier state. It 
 
 While the kittens explore or the menu checks whether a jump is possible, the app asks macOS for a list of visible windows. It checks window numbers, positions, sizes, stacking order, opacity and process IDs to find exposed edges and skip its own windows. It ignores window titles and contents. It keeps possible landing spots in memory.
 
-The app stores pet size, movement mode, sound and visibility settings locally. It also saves each kitten’s activity preferences, preferred sleeping side, trust level and shared nap count. The remembered nap location stays in memory and disappears when you quit. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It makes no network requests. It has no updater, login item, privileged installer or persistent helper.
+The app stores pet size, movement mode, automatic play, sound and visibility settings locally. It also saves each kitten’s activity preferences, preferred sleeping side, trust level and shared nap count. The remembered nap location stays in memory and disappears when you quit. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It makes no network requests. It has no updater, login item, privileged installer or persistent helper.
 
 ## Checking a release
 

@@ -61,6 +61,33 @@ struct Motion {
     private var nextPause: Float = 2.6, cooldown: Float = 0, napLength: Float = 47
     private var wheelHint: Float = 0, dartHint: Float = 0, pottyCooldown: Float = 0
     private var dynamics = Dynamics()
+    private var supports = [Float?](repeating: nil, count: 4)
+    private var headingRate: Float = 0
+
+    mutating func placeHead(_ delta: V) { pose.contact = delta }
+
+    // Retain a print through speed changes. Let go as soon as the paw lifts
+    // or turns across the walking axis. Keep corrections within wrist reach.
+    private mutating func plantFeet(_ displacement: V, dt: Float) {
+        let forward = V(sin(pose.yaw), -cos(pose.yaw), 0)
+        let travel = dot(displacement, forward)
+        let straight =
+            pose.moving > 0.98 && pose.sit < 0.015 && pose.lie < 0.015
+            && pose.jump < 0.01 && pose.airborne == 0 && abs(pose.bend) < 0.15
+            && travel > 0 && travel < 0.74 && action == nil && antic == nil
+        for i in 0..<4 {
+            let (position, down) = straight ? pose.sole(i) : (Float(0), false)
+            if down {
+                let anchor = supports[i].map { $0 - travel } ?? position
+                let correction = limit(anchor - position, -0.155, 0.155)
+                supports[i] = position + correction
+                pose.toeCorrection[i] = correction
+            } else {
+                supports[i] = nil
+                pose.toeCorrection[i] *= exp(-dt * 40)
+            }
+        }
+    }
     private var biteOffset = V.zero
     var allowsMoreMesses = true
     var encounter: Encounter?
@@ -324,9 +351,10 @@ struct Motion {
         } else if abs(relative.x) > 7 {
             side = relative.x > 0 ? 1 : -1
         }
-        let displacement = (location - current) / (40 * units)
+        let bodyUnit = 40 * units * (amelia ? 0.923 : 1)
+        let displacement = (location - current) / bodyUnit
         let speedOnGround: Float =
-            route.map { $0.speed / (40 * units) } ?? (anchor || reset ? 0 : length(displacement) / dt)
+            route.map { $0.speed / bodyUnit } ?? (anchor || reset ? 0 : length(displacement) / dt)
         if reset || anchor { groundSpeed = 0 }
         groundSpeed += (speedOnGround - groundSpeed) * (1 - exp(-dt * 19))
         // A flick can end long before the kitten arrives. Brake at his
@@ -382,7 +410,11 @@ struct Motion {
         p.flick -= 0.127 * glanceWeight
         // Lead a glance with the eyes. The head follows more slowly while
         // walking and settles on the target as the kitten accelerates.
-        let orient = travel * (1 - trot) * glanceWeight
+        let walk = travel * (1 - trot)
+        let orient = walk * glanceWeight
+        p.turn += walk * 0.042 * sin(gait - 0.75)
+        p.tilt += walk * 0.033 * sin(gait + 0.6)
+        p.gaze.y += walk * (0.019 * sin(2 * gait - 1.44) - 0.038 * window(gait, 3.1, 4.38, 0.35))
         p.gaze.x -= side * 0.082 * orient
         p.turn -= side * 0.162 * orient
         p.pitch += travel * (0.021 * sin(2 * gait - 1.29) + bound * 0.044 * sin(gait - 0.73))
@@ -521,7 +553,7 @@ struct Motion {
             }
         }
         swipeTime += dt
-        if let fish = encounter, !reduced, !down, !hold, !anchor, action == nil, antic == nil,
+        if let fish = encounter, gesture == nil, !reduced, !down, !hold, !anchor, action == nil, antic == nil,
             route?.napAge == nil, route?.airborne != true, route?.active != true || travel > 0.2,
             eventTime >= eventDuration, p.lie < 0.15, p.wash < 0.1, p.yawn < 0.12, wake > 1.4
         {
@@ -574,6 +606,39 @@ struct Motion {
             }
         }
         if !reduced { gesture?(&p) }
+        if let route, let u = route.pivot, !reduced {
+            let first = window(u, 0, 0.57, 0.24)
+            let second = window(u, 0.41, 1.0, 0.25)
+            let arc = window(u, 0, 1, 0.33)
+            p.sit = 0
+            p.yaw = route.direction * 1.43
+            p.turn = route.direction * 0.31 * arc
+            p.duck = 0.28 * arc
+            p.crouchRear = 0.15 * arc
+            p.left = V(-0.055, 0.158, 0.104) * (route.direction < 0 ? first : second)
+            p.rightPaw = V(0.055, 0.158, 0.104) * (route.direction > 0 ? first : second)
+            p.weight = route.direction * (second - first) * 0.71
+            p.tailDrag = -route.direction * 0.41 * arc
+        }
+        // Turn the eyes and neck before the body. Limit angular acceleration
+        // during a reversal so the hindquarters can follow the shoulders.
+        if roaming && !reset && !reduced && action == nil && antic == nil && route?.airborne != true && !anchor {
+            let error = angleDifference(p.yaw, pose.yaw)
+            let speed: Float = route?.pivot == nil ? 5.3 + 2.1 * p.run : 8.1
+            let goal = limit(9 * error, -speed, speed)
+            let acceleration: Float = 33 + 12 * p.run
+            headingRate += limit(goal - headingRate, -acceleration * dt, acceleration * dt)
+            let step = limit(headingRate * dt, min(0, error), max(0, error))
+            let lead = limit((error - step) * 0.48, -0.39, 0.39) * (1 - p.lie)
+            p.turn += lead
+            p.gaze.x += 0.17 * lead
+            p.bend += 0.36 * lead
+            let follow = 1 - exp(-dt * (p.run > 0.2 ? 16 : 10.7))
+            p.yaw = pose.yaw + step / follow
+        } else {
+            headingRate = 0
+        }
+        pose.contact = .zero
         if reduced {
             pose = Pose(yaw: side * 0.34, lid: p.lie > 0.91 ? 1 : 0, sit: 1 - p.lie, lie: p.lie)
             pose.toy = p.toy
@@ -584,6 +649,7 @@ struct Motion {
             pose.approach(p, dt: dt)
         }
         pose.amelia = amelia
+        plantFeet(displacement, dt: dt)
         pose.bowInMouth = !reduced && p.bowInMouth
         if reset || reduced { dynamics = Dynamics() }
         if !reduced { dynamics.update(&pose, speed: groundSpeed, dt: dt) }
@@ -1028,6 +1094,7 @@ extension Pose {
         func to(_ a: Float, _ b: Float, _ weight: Float) -> Float { a + (b - a) * weight }
         t = v.t
         nest = to(nest, v.nest, shift)
+        greeting = to(greeting, v.greeting, 1 - exp(-dt * 5))
         embrace = to(embrace, v.embrace, 1 - exp(-dt * 3.8))
         phase = v.phase
         breath = v.breath

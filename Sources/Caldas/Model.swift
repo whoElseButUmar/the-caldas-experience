@@ -79,19 +79,23 @@ final class Model {
         return Float(seed >> 40) / 16_777_216
     }
     private func jitter() -> Float { random() * 2 - 1 }
+    static let noseTip = profile(noseSurface(front).0)
+
+    // Keep the nose leather, whiskers and hair roots on the same profile.
+    private static func profile(_ p: V) -> V {
+        let crown = 0.027 * ease((p.y - 0.17) * 2.54)
+        let forward = ease((p.z - 0.14) * 3.42)
+        let muzzle = 0.035 * ease((-p.y - 0.018) * 7.9) * forward
+        let snout = ease((-p.y + 0.006) * 8.6) * ease((p.z - 0.474) * 3.9)
+        let chin = 0.071 * ease((-p.y - 0.279) * 8.7) * forward
+        return p + up * (crown - muzzle) + front * (chin - 0.042 * snout)
+    }
     private func surface(
         _ bone: Int, _ segments: Int, _ rows: Int, _ amount: Int,
         material: Float = 0, _ fn: (Float, Float) -> (V, V, Coat)
     ) {
-        // Keep the nose leather, whiskers and hair roots on the same profile.
         func profile(_ p: V) -> V {
-            guard bone == Part.head.rawValue else { return p }
-            let crown = 0.027 * ease((p.y - 0.17) * 2.54)
-            let forward = ease((p.z - 0.14) * 3.42)
-            let muzzle = 0.035 * ease((-p.y - 0.018) * 7.9) * forward
-            let snout = ease((-p.y + 0.006) * 8.6) * ease((p.z - 0.474) * 3.9)
-            let chin = 0.071 * ease((-p.y - 0.279) * 8.7) * forward
-            return p + up * (crown - muzzle) + front * (chin - 0.042 * snout)
+            bone == Part.head.rawValue ? Self.profile(p) : p
         }
         for j in 0...rows {
             for i in 0...segments {
@@ -404,19 +408,25 @@ final class Model {
         return skull(V(sx, sy, sqrt(max(0, 1 - sx * sx - sy * sy))))
     }
 
+    private static func noseSurface(_ n: V) -> (V, V, Float) {
+        let y = n.y
+        let x = n.x * (0.08 + 0.053 * y)
+        let h = -0.18 + 0.057 * y + 0.008 * abs(n.x) - 0.003 * bell(x * 84)
+        let groove = bell(x * 156)
+        let tone = blend(V(0.145, 0.109, 0.094), V(0.39, 0.325, 0.288), 0.54 + 0.40 * y - 0.39 * groove)
+        let nostril = spot((abs(x) - 0.051) * 55, (h + 0.172 - 0.72 * (abs(x) - 0.051)) * 88)
+        let dip = 0.012 * nostril + 0.003 * groove
+        let p = V(x, h, 0.711 + n.z * (0.055 - dip) - 0.006 * y)
+        return (p, tone, nostril)
+    }
+
     private func nose() {
         surface(Part.head.rawValue, 56, 32, 0, material: 4) { u, v in
             let a = u * 6.283185
             let y = 2 * v - 1
             let w = sqrt(1 - y * y)
             let n = V(sin(a) * w, y, cos(a) * w)
-            let x = n.x * (0.08 + 0.053 * y)
-            let h = -0.18 + 0.057 * y + 0.008 * abs(n.x) - 0.003 * bell(x * 84)
-            let groove = bell(x * 156)
-            let tone = blend(V(0.145, 0.109, 0.094), V(0.39, 0.325, 0.288), 0.54 + 0.40 * y - 0.39 * groove)
-            let nostril = spot((abs(x) - 0.051) * 55, (h + 0.172 - 0.72 * (abs(x) - 0.051)) * 88)
-            let dip = 0.012 * nostril + 0.003 * groove
-            let p = V(x, h, 0.711 + n.z * (0.055 - dip) - 0.006 * y)
+            let (p, tone, nostril) = Self.noseSurface(n)
             return (p, n, Coat(blend(tone, V(0.018, 0.007, 0.01), nostril * 1.24)))
         }
         strand(

@@ -46,6 +46,7 @@ struct Rehearsal {
         cats.herMotion.update(
             pointer: pointer, frame: frame, scale: scale, time: clock, reduced: false,
             hold: interrupt, route: b, gesture: plan.gesture(forHer: true, at: cats.herMotion.feet))
+        plan.resolve(&cat, &cats.herMotion)
         _ = fish.step(
             now: clock, frame: frame, scale: scale, pointer: pointer, cat: cat, companion: cats.herMotion,
             reduced: false)
@@ -54,7 +55,45 @@ struct Rehearsal {
 
 #if !OFFLINE_RENDER
     @main struct CompanyChecks {
+        static func checkMenu() {
+            let options = Routine.groups.flatMap { $0.1 }
+            precondition(Set(options) == Set(Routine.allCases) && options.count == Routine.allCases.count)
+            precondition(Set(options.map { $0.title }).count == options.count)
+            var world = Rehearsal()
+            world.cats.automatic = false
+            for _ in 0..<720 {
+                world.advance(1 / 30)
+                precondition(world.cats.meeting == nil)
+            }
+            for scene in options {
+                world.cats.request(scene)
+                for _ in 0..<1500 {
+                    world.advance(1 / 30)
+                    if let m = world.cats.meeting {
+                        precondition(m.requested && m.scene == scene)
+                        if m.elapsed > 1 { break }
+                    }
+                }
+                precondition((world.cats.meeting?.elapsed ?? 0) >= 1, "Menu failed to start \(scene)")
+                world.cats.interrupt()
+                world.advance(1 / 30)
+                precondition(world.cats.meeting == nil && world.cats.requested == nil)
+            }
+            world.ledges = []
+            world.cats.request(.windowNap)
+            world.advance(1 / 30)
+            precondition(world.cats.meeting == nil)
+            print("Verified all menu choices, cancellation and separate activities")
+        }
+
         static func main() {
+            checkMenu()
+            let nose = Model().vertices.filter { $0.pos.w == Float(Part.head.rawValue) && $0.normal.w == 4 }
+            let sample = nose.map { V($0.pos.x, $0.pos.y, $0.pos.z) }
+            guard let leather = sample.min(by: { length($0 - Model.noseTip) < length($1 - Model.noseTip) }) else {
+                preconditionFailure("Missing nose mesh")
+            }
+            precondition(length(leather - Model.noseTip) < 0.0001)
             for (hz, scale) in [(15, 0.625), (30, 1.0), (60, 1.5), (30, 2.0)] {
                 for scene in Routine.allCases {
                     var world = Rehearsal(scale: scale)
@@ -78,6 +117,15 @@ struct Rehearsal {
                         }
                         circled = circled || m.circles == 2
                         if scene == .moonlight && m.circles > 0 { precondition(world.cat.pose.lid > 0.95) }
+                        if scene == .kiss && (1.19...1.62).contains(m.elapsed) {
+                            let nose = point(world.cat.pose.skeleton()[Part.head.rawValue], leather)
+                            let other = point(her.pose.skeleton()[Part.head.rawValue], leather) * 0.923
+                            let offset = Float((her.feet.x - world.cat.feet.x) / (40 * scale))
+                            let gap = other + V(offset, 0, 0) - nose
+                            precondition(
+                                length(gap) < 0.015 && gap.x * Float(m.side) >= -0.004, "Noses missed or overlapped"
+                            )
+                        }
                         if scene == .nest && (4...20).contains(m.elapsed) {
                             let him = world.cat
                             precondition(her.pose.lid > 0.99 && him.pose.lid > 0.99)

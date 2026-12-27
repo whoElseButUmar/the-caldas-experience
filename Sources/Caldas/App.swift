@@ -363,7 +363,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let scanning = company.herWalk.needsFrequentScan
             let path = company.herWalk.update(
                 frame: screen.visibleFrame, scale: s, ledges: follows ? [] : ledges, now: now,
-                busy: company.herMotion.antic != nil && plans.hers == nil,
+                busy: company.herMotion.action != nil || company.herMotion.antic != nil && plans.hers == nil,
                 touching: chooseHer && (hold || down), reduced: reduced, meeting: plans.hers)
             if !scanning && company.herWalk.needsFrequentScan { nextScan = 0 }
             company.herMotion.allowsMoreMesses = false
@@ -371,13 +371,18 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 pointer: pt, frame: screen.visibleFrame, scale: s, time: now, reduced: reduced,
                 down: chooseHer && down, hold: chooseHer && hold, inspect: inspect, route: path,
                 gesture: plans.gesture(forHer: true, at: herFeet))
-            activeAmelia = path.active || company.herMotion.antic != nil || chooseHer
+            plans.resolve(&motion, &company.herMotion)
+            activeAmelia =
+                path.active || company.herMotion.action != nil || company.herMotion.antic != nil || chooseHer
             if chooseHer { sounds.respond(company.herMotion.state, action: nil, time: now) }
         }
         sounds.respond(motion.state, action: motion.action, time: now)
         let pose = desktop.record(motion, scale: s, screen: screen.visibleFrame)
         let napping =
-            plans.shared.map { $0.scene.sleep && $0.elapsed > 5 && $0.scene != .kick && $0.scene != .stretch }
+            plans.shared.map {
+                $0.scene.sleep && $0.elapsed > 7 && $0.elapsed < $0.scene.duration - 2.4 && $0.scene != .kick
+                    && $0.scene != .stretch
+            }
             ?? false
         let fast =
             !napping
@@ -484,13 +489,21 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func performTrick(_ item: NSMenuItem) {
         if hidden { toggle() }
-        motion.play(Play.allCases.indices.contains(item.tag) ? Play.allCases[item.tag] : nil)
+        company.interrupt()
+        let play = Play.allCases.indices.contains(item.tag) ? Play.allCases[item.tag] : nil
+        if item.representedObject as? String == "Amélia" {
+            company.herMotion.play(play)
+            lastAmelia = 0
+        } else {
+            motion.play(play)
+        }
         lastPaint = 0
     }
 
-    private func addPlayMenu(_ menu: NSMenu) {
+    private func addPlayMenu(_ menu: NSMenu, forHer: Bool = false) {
         let toys = NSMenu()
-        let label = menu.addItem(withTitle: "Play with Caldas", action: nil, keyEquivalent: "")
+        let label = menu.addItem(
+            withTitle: forHer ? "Play with Amélia" : "Play with Caldas", action: nil, keyEquivalent: "")
         label.submenu = toys
         for (i, choice) in Play.allCases.enumerated() {
             if i == 4 || i == 6 { toys.addItem(.separator()) }
@@ -499,38 +512,113 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.tag = i
             item.target = self
         }
+        if forHer {
+            toys.addItem(.separator())
+            addAntics(toys, forHer: true)
+        }
         toys.addItem(.separator())
         let cancel = toys.addItem(
             withTitle: "Stop Playing", action: #selector(performTrick(_:)), keyEquivalent: "")
         cancel.tag = -1
+        if forHer {
+            for item in toys.items where item.action == #selector(performTrick(_:)) {
+                item.representedObject = "Amélia"
+            }
+        }
         cancel.target = self
     }
 
     @objc private func chooseAntic(_ item: NSMenuItem) {
         if hidden { toggle() }
         guard Antic.allCases.indices.contains(item.tag) else { return }
-        motion.performAntic(Antic.allCases[item.tag])
+        company.interrupt()
+        if item.representedObject as? String == "Amélia" {
+            company.herMotion.performAntic(Antic.allCases[item.tag])
+            lastAmelia = 0
+        } else {
+            motion.performAntic(Antic.allCases[item.tag])
+        }
         lastPaint = 0
     }
 
-    private func addAntics(_ menu: NSMenu) {
+    private func addAntics(_ menu: NSMenu, forHer: Bool = false) {
         let list = NSMenu()
         menu.addItem(withTitle: "Kitten Antics", action: nil, keyEquivalent: "").submenu = list
         for (group, title) in Antic.groups.enumerated() {
             let section = NSMenu()
             list.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = section
             for (index, trick) in Antic.allCases.enumerated() where index / 8 == group {
+                if forHer && [.nibble, .poop, .dig, .wet, .scratch].contains(trick) { continue }
+                let title = forHer ? trick.rawValue.replacingOccurrences(of: "His ", with: "Her ") : trick.rawValue
                 let item = section.addItem(
-                    withTitle: trick.rawValue, action: #selector(chooseAntic(_:)), keyEquivalent: "")
+                    withTitle: title, action: #selector(chooseAntic(_:)), keyEquivalent: "")
                 item.target = self
                 item.tag = index
+                if forHer { item.representedObject = "Amélia" }
             }
         }
         list.addItem(.separator())
         let stop = list.addItem(
             withTitle: "Stop Playing", action: #selector(performTrick(_:)), keyEquivalent: "")
         stop.tag = -1
+        if forHer { stop.representedObject = "Amélia" }
         stop.target = self
+    }
+
+    private func addTogether(_ menu: NSMenu) {
+        let options = NSMenu()
+        options.autoenablesItems = false
+        menu.addItem(withTitle: "Together", action: nil, keyEquivalent: "").submenu = options
+        for (title, scenes) in Routine.groups {
+            let section = NSMenu()
+            section.autoenablesItems = false
+            options.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = section
+            for scene in scenes {
+                let item = section.addItem(
+                    withTitle: scene.title, action: #selector(chooseScene(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = scene.rawValue
+            }
+        }
+        options.addItem(.separator())
+        options.addItem(
+            withTitle: "Play Together Automatically", action: #selector(toggleMeetings), keyEquivalent: ""
+        ).target = self
+        options.addItem(withTitle: "Stop Shared Activity", action: #selector(stopTogether), keyEquivalent: "")
+            .target = self
+    }
+
+    @objc private func toggleMeetings() {
+        company.automatic.toggle()
+        UserDefaults.standard.set(!company.automatic, forKey: "separateActivities")
+        if !company.automatic && company.meeting?.requested == false { stopTogether() }
+    }
+
+    @objc private func stopTogether() {
+        company.interrupt()
+        lastPaint = 0
+        lastAmelia = 0
+    }
+
+    @objc private func chooseScene(_ item: NSMenuItem) {
+        guard let key = item.representedObject as? String, let scene = Routine(rawValue: key),
+            showCat, wantsAmelia, !reduced
+        else { return }
+        if hidden { toggle() }
+        if follows {
+            follows = false
+            UserDefaults.standard.set(false, forKey: "followPointer")
+            monitorScroll()
+            wander = Wander()
+        }
+        if scene.needsWindow, let screen = habitat { ledges = perches(on: screen) }
+        motion.play(nil)
+        company.herMotion.play(nil)
+        wander.clearRequest()
+        company.herWalk.clearRequest()
+        company.request(scene)
+        lastPaint = 0
+        lastAmelia = 0
     }
 
     @objc private func soundToggle(_ item: NSMenuItem) {
@@ -725,15 +813,17 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addFinnegan(menu)
         let catStart = menu.numberOfItems
         addMovement(menu)
+        addTogether(menu)
         addPlayMenu(menu)
         addAntics(menu)
+        addPlayMenu(menu, forHer: true)
         menu.addItem(withTitle: "Clean Up Everything", action: #selector(clearMarks), keyEquivalent: "").target =
             self
         let sound = menu.addItem(withTitle: "Cat Sounds", action: #selector(soundToggle(_:)), keyEquivalent: "")
         sound.target = self
         sound.state = sounds.enabled ? .on : .off
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Hold ⌥ to pet Caldas or clean up", action: nil, keyEquivalent: "").isEnabled =
+        menu.addItem(withTitle: "Hold ⌥ to pet a kitten or clean up", action: nil, keyEquivalent: "").isEnabled =
             false
         for item in menu.items.dropFirst(catStart) { item.tag = catOnlyTag }
         menu.addItem(.separator())
@@ -782,6 +872,37 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         for item in menu.items where item.tag == catOnlyTag { item.isHidden = !showCat }
+        menu.item(withTitle: "Play with Amélia")?.isEnabled = !reduced
+        menu.item(withTitle: "Play with Amélia")?.isHidden = !showCat || !wantsAmelia
+        if let pair = menu.item(withTitle: "Together"), let options = pair.submenu {
+            pair.isHidden = !showCat || !wantsAmelia
+            let active = company.requested ?? company.meeting?.scene
+            let hasLedge =
+                !pair.isHidden && !reduced
+                && habitat.map { screen in
+                    perches(on: screen).contains { $0.right - $0.left > 149 * scales[selection] }
+                } == true
+            let room =
+                habitat.map {
+                    let floor = Perch.floor($0.visibleFrame, scales[selection])
+                    return floor.right - floor.left >= 136 * scales[selection]
+                } ?? false
+            for group in options.items {
+                if group.action == #selector(toggleMeetings) { group.state = company.automatic ? .on : .off }
+                if group.action == #selector(stopTogether) { group.isEnabled = active != nil }
+                if let section = group.submenu {
+                    group.isEnabled = !reduced && room
+                    group.isHidden = group.title == "With Finnegan" && !showFish
+                    for item in section.items {
+                        guard let key = item.representedObject as? String, let scene = Routine(rawValue: key) else {
+                            continue
+                        }
+                        item.isEnabled = !scene.needsWindow || hasLedge
+                        item.state = scene == active ? .on : .off
+                    }
+                }
+            }
+        }
         if showCat, let modes = menu.item(withTitle: "Movement")?.submenu {
             modes.item(withTitle: Movement.roam.rawValue)?.state = follows ? .off : .on
             modes.item(withTitle: Movement.follow.rawValue)?.state = follows ? .on : .off

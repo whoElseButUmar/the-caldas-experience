@@ -520,7 +520,8 @@ extension Preview {
         let movie = try Movie(url, width, height, 30)
         var index = 0
         let takes: [(Routine, Double)] = [
-            (.kiss, 5.4), (.ears, 5.6), (.bow, 10), (.moonlight, 21.6), (.nest, 10.2),
+            (.kiss, 5.4), (.cheeks, 4.8), (.ears, 5.6), (.bow, 10), (.wrestle, 5.5),
+            (.moonlight, 21.6), (.nest, 10.2),
         ]
         for (scene, duration) in takes {
             var w = Rehearsal()
@@ -535,7 +536,8 @@ extension Preview {
                     let zoom: CGFloat
                     if scene == .bow {
                         middle += ((w.cat.feet.x + w.cats.herMotion.feet.x) / 2 - middle) * 0.18
-                        zoom = 2.03 + 2.61 * CGFloat(window(time, 0.46, 10.34, 1.29))
+                        let span = abs(w.cat.feet.x - w.cats.herMotion.feet.x) / 40
+                        zoom = max(2.03 + 1.19 * CGFloat(window(time, 1.0, 9.33, 1.11)), (span + 6.4) / 3.2)
                     } else if scene == .nest {
                         zoom = 1.92 - 0.295 * CGFloat(ease((time - 0.44) / 3.04))
                     } else {
@@ -543,6 +545,9 @@ extension Preview {
                         zoom = scene == .moonlight ? 1.95 : 1.94
                     }
                     let image = photo(w, zoom: zoom, center: middle)
+                    if scene == .kiss && j == 46 {
+                        try save(image, base.appendingPathComponent("Touch-Noses.png"))
+                    }
                     if scene == .nest && j == 185 {
                         try save(image, base.appendingPathComponent("Caldas-and-Amelia.png"))
                     }

@@ -26,7 +26,18 @@ Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over
 
 Look for the pink bow beside Amélia’s left ear. Hold Option and stroke the kitten closest to your pointer. If you had Finnegan swimming alone before updating, choose **Show Kittens** in the cat menu.
 
-Leave **Movement → Explore Freely** on to see the kittens play together. Either kitten can invite the other to play, cuddle or nap. Sometimes the other walks away. Each develops favorite activities and a preferred side to sleep on. Reduce Motion pauses their shared routines.
+### Choose an activity
+
+Open the cat menu and try **Together → Affection → Touch Noses**, **Together → Naps → Cuddle Up** or **Together → Play → Steal Amélia’s Bow**. The kittens walk over to each other first. A shared activity switches Movement to **Explore Freely**. Choose **Together → Stop Shared Activity** to interrupt it.
+
+- Use **Play with Caldas** or **Play with Amélia** to give one kitten a toy, treat or trick. You can give the other kitten a different activity.
+- Turn off **Together → Play Together Automatically** to let them roam separately until you choose a shared activity. The app remembers this setting.
+- Window activities need an exposed ledge wide enough for both kittens. **With Finnegan** appears when the fish is visible. If the desktop is too narrow for the kittens to meet, choose a smaller **Cat Size**.
+- **Join Caldas’s Nap** skips most of the wait before Amélia approaches.
+
+[See how the kittens move and which studies informed the animation.](docs/motion.md)
+
+Leave **Movement → Explore Freely** and **Play Together Automatically** on to see the kittens play together on their own. Either kitten can invite the other to play, cuddle or nap. Sometimes the other walks away. Each develops favorite activities and a preferred side to sleep on. Reduce Motion pauses their shared routines.
 
 Watch for a longer nap. After Caldas has slept alone for a couple of minutes, Amélia may tiptoe over, circle him twice and lick his forehead before curling up beside him.
 
