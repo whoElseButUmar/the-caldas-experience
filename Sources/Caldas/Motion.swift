@@ -94,6 +94,7 @@ struct Motion {
     private struct Print {
         var anchor: V?
         var lift: Float = 0
+        var offset = V.zero
     }
     private var prints = [Print](repeating: Print(), count: 4)
 
@@ -102,36 +103,50 @@ struct Motion {
     private mutating func plantTurningFeet(_ delta: V, dt: Float) {
         let enabled =
             (paired || releaseAge < 1.5) && pose.airborne == 0 && pose.jump < 0.02
-            && abs(pose.roll) < 0.12 && pose.nest < 0.01 && pose.lie < 0.6
-        for i in 0..<4 { pose.footholds[i] = .zero }
+            && abs(pose.roll) < 0.12 && pose.nest < 0.9
         guard enabled else {
-            for i in 0..<4 { prints[i] = Print() }
+            let fade = exp(-dt * 16)
+            for i in 0..<4 {
+                prints[i] = Print()
+                pose.footholds[i] *= fade
+            }
             return
         }
+        let previous = pose.footholds
+        for i in 0..<4 { pose.footholds[i] = .zero }
         let bones = pose.skeleton()
         let inverse = rotation(-pose.yaw, up)
         for (i, part) in [Part.pawL, .pawR, .footL, .footR].enumerated() {
             let foot = point(bones[part.rawValue], .zero)
-            guard foot.y < 0.154 else {
+            // Let a swinging paw carry the remaining correction off the floor.
+            // Dropping it on the first frame of lift made the toes jump.
+            guard foot.y < 0.154, i >= 2 || pose.nest < 0.04 else {
                 prints[i] = Print()
+                pose.footholds[i] = previous[i] * exp(-dt * 24)
                 continue
             }
-            let anchor = (prints[i].anchor ?? (foot + delta)) - delta
+            let anchor = prints[i].anchor.map { $0 - delta }
+                ?? foot + point(rotation(pose.yaw, up), previous[i])
             var error = anchor - foot
             error.y = 0
-            let reach: Float = i == 0 || i == 3 ? 0.155 : 0.213
-            if length(error) > reach && prints[i].lift == 0 {
+            let reach: Float = i == 0 || i == 3 ? 0.135 : 0.197
+            let release = releaseAge > 0.76 + 0.12 * Float(i) && !paired
+            if (length(error) > reach || (release && length(error) > 0.025)) && prints[i].lift == 0 {
                 prints[i].lift = 1
+                prints[i].offset = error * min(1, reach / length(error))
             }
+            // Keep the takeoff offset fixed for the whole step. Reapplying
+            // the easing to last frame's offset caused frame-rate dependent slip.
             let lift = prints[i].lift
-            let offset = error * min(1, reach / max(length(error), 0.001)) * ease(lift == 0 ? 1 : lift)
+            let offset = lift > 0 ? prints[i].offset * ease(lift) : error
             prints[i].anchor = foot + offset
-            prints[i].lift = max(0, lift - dt * 7.6)
-            pose.footholds[i] = point(inverse, offset) + up * (0.105 * sin(.pi * lift))
+            prints[i].lift = max(0, lift - dt * 6.5)
+            pose.footholds[i] = point(inverse, offset) + up * (0.113 * sin(.pi * lift))
         }
     }
 
     private(set) var previousDepth: Float = 0
+    private(set) var depthDecay: Float = 0
 
     mutating func setClearance(_ depth: Float) {
         pose.clearance = depth
@@ -677,6 +692,13 @@ struct Motion {
             p.turn *= follow
         }
         if !reduced && route?.airborne != true { gesture?(&p) }
+        if together && route?.pivot == nil && p.lie < 0.02 && pose.lie < 0.02 && p.jump < 0.01 {
+            // Take the weight off the hips before turning, and stay up
+            // through the last walking step even if the partner has sat down.
+            let angle = abs(angleDifference(p.yaw, pose.yaw))
+            p.sit *= 1 - ease((angle - 0.24) / 0.55)
+            if speedOnGround > 0.09 { p.sit = 0 }
+        }
         if together && !reset && p.lie < 0.02 && pose.lie < 0.02 && p.nest == 0 && p.jump < 0.01 {
             // Transfer weight onto the forepaws before lifting the haunches.
             // Ease down more slowly than the push into a run.
@@ -703,10 +725,12 @@ struct Motion {
         // during a reversal so the hindquarters can follow the shoulders.
         if roaming && !reset && !reduced && action == nil && antic == nil && route?.airborne != true && !anchor {
             let error = angleDifference(p.yaw, pose.yaw)
-            let speed: Float = route?.pivot == nil ? 5.3 + 2.1 * p.run : 8.1
-            let goal = limit(9 * error, -speed, speed)
+            let walking = route?.pivot == nil ? 5.3 + 2.1 * p.run : 7.6
+            let speed = together ? walking - (walking - 1.36) * pose.sit : walking
+            let goal = limit((together ? 9 - 3 * pose.sit : 9) * error, -speed, speed)
             let acceleration: Float = 33 + 12 * p.run
             headingRate += limit(goal - headingRate, -acceleration * dt, acceleration * dt)
+            if together { headingRate = limit(headingRate, -speed, speed) }
             let step = limit(headingRate * dt, min(0, error), max(0, error))
             let lead = limit((error - step) * 0.48, -0.39, 0.39) * (1 - p.lie)
             p.turn += lead
@@ -731,6 +755,7 @@ struct Motion {
         pose.amelia = amelia
         plantFeet(displacement, dt: dt)
         previousDepth = reset || reduced ? 0 : pose.clearance
+        depthDecay = previousDepth == 0 ? 0 : exp(-dt * 12)
         pose.clearance = 0
         plantTurningFeet(V(displacement.x, 0, 0), dt: dt)
         pose.bowInMouth = !reduced && p.bowInMouth

@@ -154,6 +154,7 @@ struct Rehearsal {
                     var crossings = 0
                     var swing: Float = 0
                     for i in 0..<(hz * 305) {
+                        let before = [world.cat, world.cats.herMotion]
                         world.advance(1 / Double(hz))
                         guard let m = world.cats.meeting else { break }
                         let her = world.cats.herMotion
@@ -205,7 +206,26 @@ struct Rehearsal {
                             precondition(world.walk.onWindow && world.cats.herWalk.onWindow)
                         }
                         swing = max(swing, abs(her.pose.ribbonSwing))
-                        if !m.waitingAlone && i % 3 == 0 { checkSpacing(world, scene: scene) }
+                        if !m.waitingAlone {
+                            let transition = !m.settled || m.elapsed < 3 || m.elapsed > scene.duration - 3
+                            if transition || i % 3 == 0 { checkSpacing(world, scene: scene) }
+                            if scene == .moonlight && (0..<2).contains(m.circles) && m.circles > 0 {
+                                let dx = Float((her.feet.x - world.cat.feet.x) / (scale * 40))
+                                let dz = 0.923 * her.pose.shift.z
+                                precondition(hypot(dx, dz) > 1.94, "Lap cut through Caldas")
+                            }
+                            if [.twine, .sulk, .tail, .ignore, .peace].contains(scene) && m.settled {
+                                for (old, now) in zip(before, [world.cat, her]) {
+                                    if min(old.pose.sit, now.pose.sit) > 0.8 {
+                                        let turn = abs(angleDifference(old.pose.yaw, now.pose.yaw))
+                                        precondition(turn * Float(hz) < 2.71, "Spun while seated in \(scene)")
+                                    }
+                                }
+                            }
+                            if [.chase, .bow, .zoom, .hide].contains(scene) && (2.18...7.85).contains(m.elapsed) {
+                                precondition(world.cat.pose.sit < 0.1 && her.pose.sit < 0.1, "Sat mid-chase")
+                            }
+                        }
                         if i % 7 == 0 {
                             for cat in [world.cat, her] {
                                 precondition(world.frame.contains(cat.feet))
@@ -220,9 +240,10 @@ struct Rehearsal {
                     }
                     precondition(played && world.cats.meeting == nil, "Did not finish \(scene) at \(hz) Hz")
                     precondition(world.cats.he.memory.favorites[scene.rawValue] != nil)
-                    for _ in 0..<hz {
+                    for frame in 0..<(hz * 2) {
                         world.advance(1 / Double(hz))
                         checkSpacing(world, scene: scene)
+                        if frame >= hz { continue }
                         for kitten in [world.cat, world.cats.herMotion] {
                             precondition(kitten.pose.sit + kitten.pose.lie > 0.7, "Stood abruptly after \(scene)")
                         }

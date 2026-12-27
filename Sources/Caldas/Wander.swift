@@ -325,7 +325,7 @@ struct Wander {
                 pivotRemaining = max(0, pivotRemaining - dt)
                 let remaining = max(0, abs(delta) - velocity * dt * 0.5)
                 let desired = min(meeting.speed * s, sqrt(2 * braking * remaining))
-                let push = CGFloat(ease(((pivot ?? 1) - 0.55) * 2.23))
+                let push = CGFloat(ease(((pivot ?? 1) - 0.76) / 0.24))
                 if reverse { velocity = 0 }
                 velocity += max(-braking * dt, min(acceleration * dt, desired * push - velocity))
                 let travel = min(abs(delta), dt * velocity)
@@ -463,6 +463,7 @@ struct Wander {
             feet.x = leap.start.x + (leap.end.x - leap.start.x) * u
             feet.y = leap.start.y + (leap.end.y - leap.start.y) * u + leap.rise * u * (1 - u)
             step.flight = Float(u)
+            step.social = meeting != nil
             step.awake = true
             let dy = leap.end.y - leap.start.y
             let duration = leap.duration * s

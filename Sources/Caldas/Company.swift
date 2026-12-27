@@ -178,12 +178,29 @@ struct Meeting {
     var followUp: Bool = true
     var delay: Float = 0
     var circles: Float = 0
+    var lapTime: Float = 0
+    var lapRadius: Float = 0
+    var lapStride: Float = 0
+    var lapSpeed: Float = 0
     var arriving = false
     var behind = false
     // At the end of a run the two tails still extend behind the kittens.
     // Keep their separate canvases until the plumes have swung in.
     var shareCanvas: Bool { settled && !scene.play && elapsed > 0.61 }
     var waitingAlone: Bool { delay > 0 }
+    // Face the right way before sitting. Only one kitten turns away
+    // during a refusal, a tail game or a peace offering.
+    func outwardAngle(her: Bool) -> Float? {
+        switch scene {
+        case .twine: return 0.74
+        case .sulk: return 1.36
+        case .ignore where her != sheAsked: return 0.73
+        case .tail where her != sheAsked: return 1.31
+        case .peace where her: return 0.82
+        default: return nil
+        }
+    }
+
     var carriesBow: Bool { scene == .bow && elapsed > 1.15 && elapsed < 9 }
 }
 
@@ -214,13 +231,14 @@ struct Invitations {
             shared.express(&pose, her: forHer, offset: offset, alarm: startled)
             let circling = shared.circles > 0 && shared.circles < 2
             guard pose.airborne == 0, shared.passing < 0.25, !circling,
+                !(shared.scene == .moonlight && !forHer && shared.arriving),
                 !shared.settled || (pose.run > 0.08 && shared.scene != .rub)
             else { return }
             // Turn the shoulders away from the line of approach before the
             // muzzles meet. The neck can still turn toward the other kitten.
             let inward = Float(shared.side) * (forHer ? -1 : 1)
             let space = max(0, shared.separation - 1.18)
-            let angle = 0.025 + 1.48 * ease(space / 3.45)
+            let angle = 0.06 + 1.43 * ease(space / 3.05)
             let excess = max(0, pose.yaw * inward - angle)
             pose.yaw -= excess * inward
             pose.turn += inward * min(0.41, excess * 0.45)
@@ -353,7 +371,7 @@ struct Company {
     mutating func invite(
         _ scene: Routine, sheAsked: Bool, ledge: Perch, center: CGFloat, side: CGFloat, scale: CGFloat
     ) {
-        let margin = min((ledge.right - ledge.left) / 2, scale * (scene == .moonlight ? 116 : scene.distance / 2))
+        let margin = min((ledge.right - ledge.left) / 2, scale * (scene == .moonlight ? 146 : scene.distance / 2))
         var meeting = Meeting(
             scene: scene, sheAsked: sheAsked, ledge: ledge,
             center: max(ledge.left + margin, min(ledge.right - margin, center)), side: side)
@@ -512,12 +530,21 @@ struct Company {
             if !walk.onWindow { c = mid - sign * 68 * s }
             if !herWalk.onWindow { a = mid + sign * 68 * s }
         }
+        // Start the first lap outside his coat. Complete both full
+        // turns before taking the last few steps toward his forehead.
+        let onLaps = scene == .moonlight && m.circles < 2
+        if onLaps {
+            let room = min(c - home.left, home.right - c)
+            m.lapRadius = Float(min(112, room / s))
+            a = c + sign * s * CGFloat(m.lapRadius)
+        }
         let readyC = abs(cat.feet.x - c) < 4 * s && abs(cat.feet.y - home.y) < 4 * s && !walk.inFlight
         let readyA =
             abs(herMotion.feet.x - a) < 4 * s && abs(herMotion.feet.y - home.y) < 4 * s && !herWalk.inFlight
         var pace: CGFloat = scene.play ? 188 : 105
         var herPace: CGFloat = scene.play ? 157 : 93
         var hisShelf = home
+        var runningDirection: CGFloat?
         let ordered = (herMotion.feet.x - cat.feet.x) * sign
         let passBy = !m.settled && ordered < 0 && !m.waitingAlone && m.circles == 0
         let passGoal = passBy ? ease(Float((232 - gap) / 80)) : 0
@@ -534,18 +561,31 @@ struct Company {
             m.waiting += dt
             if scene == .moonlight {
                 herPace = 45
-                if readyC && (readyA || m.circles > 0) {
-                    m.circles = min(2, m.circles + dt / 5.8)
-                    let angle = CGFloat(m.circles) * 2 * CGFloat.pi
-                    let radius = scene.distance + 40 * min(1, abs(sin(angle / 4)) * 3)
-                    a = c + sign * s * radius * cos(angle)
-                    m.behind = sin(angle) > 0
+                if onLaps && readyC && (readyA || m.circles > 0) {
+                    let oldAngle = 2 * Float.pi * m.circles
+                    // Ramp up and brake over the first and last half second.
+                    let duration: Float = 13.4
+                    let ramp: Float = 0.62
+                    m.lapTime = min(duration, m.lapTime + dt)
+                    let edge = min(m.lapTime, duration - m.lapTime)
+                    let progress = edge < ramp ? edge * edge / (2 * ramp) : edge - ramp / 2
+                    let fraction = 2 * progress / (duration - ramp)
+                    m.circles = m.lapTime < duration / 2 ? fraction : 2 - fraction
+                    let angle = 2 * Float.pi * m.circles
+                    let radius = m.lapRadius
+                    a = c + sign * s * CGFloat(radius * cos(angle))
+                    let chord = V(radius * (cos(angle) - cos(oldAngle)), 0, 94 * (sin(angle) - sin(oldAngle)))
+                    let step = length(chord) / (40 * 0.923)
+                    m.lapSpeed = step / max(dt, 0.001)
+                    m.lapStride += 2 * .pi * step / 1.87
+                    m.behind = m.circles < 2 && sin(angle) > 0
                     herPace = 137
                 }
             }
-            if readyC && readyA && (scene != .moonlight || m.circles >= 2) {
+            if readyC && readyA && !onLaps {
                 m.pause += dt
-                m.settled = m.pause >= 0.44
+                let turning = m.outwardAngle(her: true) != nil || m.outwardAngle(her: false) != nil
+                m.settled = m.pause >= (turning ? 1.04 : 0.58)
             }
             if scene != .moonlight && !scene.needsWindow && !m.waitingAlone {
                 if m.waiting < m.response && !passBy {
@@ -576,15 +616,18 @@ struct Company {
                     let pivot = max(home.left + span, min(home.right - span, mid))
                     let direction: CGFloat = towardLeft ? -sign : sign
                     let destination = pivot + direction * span
+                    runningDirection = direction
                     let chaseGap = min(room * 0.43, (scene == .hide ? 184 : 134) * s)
                     let delay = scene == .hide ? 0.79 : 0.29
                     let pursues = out ? run > delay : run > turn + 0.35 + delay
                     if towardLeft {
                         c = destination
-                        a = pursues || rest ? cat.feet.x + sign * chaseGap : herMotion.feet.x
+                        let roomToFollow = max(0, ordered - chaseGap)
+                        a = herMotion.feet.x - (pursues || rest ? sign * roomToFollow : 0)
                     } else {
                         a = destination
-                        c = pursues || rest ? herMotion.feet.x - sign * chaseGap : cat.feet.x
+                        let roomToFollow = max(0, ordered - chaseGap)
+                        c = cat.feet.x + (pursues || rest ? sign * roomToFollow : 0)
                     }
                     pace = scene == .zoom ? 408 : 292
                     herPace = pace * (out ? 0.94 : 1.05)
@@ -639,11 +682,19 @@ struct Company {
         }
         meeting = m
         invitations.shared = m
-        let face = Float(sign) * (scene == .rub && m.elapsed > 3 ? -1 : 1)
-        invitations.his = MeetingPoint(ledge: hisShelf, x: c, speed: pace, facing: face)
+        func facing(her: Bool) -> Float {
+            let d = Float(sign) * (her ? -1 : 1)
+            if let runningDirection { return Float(runningDirection) }
+            if scene == .rub && m.elapsed > 3 { return -d }
+            if m.settled && m.outwardAngle(her: her) != nil && !(scene == .peace && m.elapsed > 4) { return -d }
+            return d
+        }
+        invitations.his = MeetingPoint(ledge: hisShelf, x: c, speed: pace, facing: facing(her: false))
         if !m.waitingAlone {
+            let waitToJump = scene == .windowNap && !herWalk.onWindow && m.waiting < 0.43
             invitations.hers = MeetingPoint(
-                ledge: home, x: a, speed: herPace, facing: -face, circling: m.circles > 0 && m.circles < 2)
+                ledge: waitToJump ? herWalk.perch : home, x: waitToJump ? herMotion.feet.x : a, speed: herPace,
+                facing: facing(her: true), circling: m.circles > 0 && m.circles < 2)
         }
         return invitations
     }
@@ -722,15 +773,12 @@ extension Meeting {
             if scene == .moonlight && her && circles > 0 && circles < 2 {
                 let arc = 2 * Float.pi * circles
                 p.greeting = -1
-                p.shift.z -= 1.89 * sin(arc)
-                let tangent = atan2(d * 1.33 * sin(arc), -cos(arc))
-                let enter = ease(circles / 0.15)
-                let leave = ease((circles - 1.79) / 0.21)
-                p.yaw = tangent + angleDifference(d * 0.34, tangent) * (1 - enter + leave)
-                // Even at the side of the circle she is walking in depth.
-                p.run = 0.295 * (1 - ease((circles - 1.95) / 0.05))
-                p.phase = arc * 5.5
-                p.strideLength = 1.39
+                p.shift.z -= 94 / (40 * 0.923) * sin(arc)
+                p.yaw = atan2(d * lapRadius * sin(arc), -94 * cos(arc))
+                p.sit = 0
+                p.run = 0.295 * ease(lapSpeed / 0.67)
+                p.phase = lapStride
+                p.strideLength = 1.87
                 p.tilt = 0.11 * sin(arc)
                 p.turn = 0.19 * d
             } else if scene == .ambush && her && p.run < 0.1 {
@@ -745,6 +793,12 @@ extension Meeting {
                 p.turn = 0.39 * d * watch
                 p.tilt = (first ? 0.14 : 0.085) * d * watch
                 p.pitch = her ? -0.23 : 0.017
+                if let angle = outwardAngle(her: her), pause > 0 {
+                    let u = ease((pause - (first ? 0.08 : 0.22)) / 0.63)
+                    p.yaw += (-d * angle - p.yaw) * u
+                    p.turn = d * (0.32 - u * 0.56)
+                    p.sit = ease((pause - 0.68) / 0.31)
+                }
             }
             if scene == .peace && !her {
                 p.toy = .yarn
@@ -754,17 +808,29 @@ extension Meeting {
             }
             return
         }
+        // At a chase turnaround stay on all fours, looking toward the
+        // next leg. Sitting between strides pulled the hips along the floor.
+        if (scene == .chase || scene == .zoom || scene == .hide || scene == .bow)
+            && t > (scene == .bow ? 1.64 : 1.03) && t < 7.9
+        {
+            if p.run < 0.08 {
+                p.yaw = p.yaw < 0 ? -1.32 : 1.32
+                p.duck = scene == .hide ? 0.59 : 0.23
+            }
+            p.sit = 0
+            return
+        }
         if p.run > 0.08 && scene != .rub {
             if scene == .hide { p.duck += 0.38 }
             return
         }
         if scene == .rub {
-            let pass = window(t, 0, 5.48, 0.98)
+            let pass = window(t, 0, 5.48, 0.66)
             p.sit = 1 - pass
             p.yaw = d * (0.36 + 1.13 * pass)
             p.turn = -d * 0.28 * window(t, 1.35, 3.23, 0.68)
             p.bend = -d * 0.24 * pass
-            p.shift.z = (her ? 0.65 : -0.65) * window(t, 0, 5.41, 1.11)
+            p.shift.z = (her ? 0.82 : -0.82) * window(t, 0.42, 5.13, 1.29)
             p.lid = max(p.lid, window(t, 2.14, 2.87, 0.29))
             return
         }
@@ -833,7 +899,7 @@ extension Meeting {
             p.flick += sin(other * 12) * 0.13 * accept
             if give > 0 { lick((phase - 0.37) * (her ? 1.17 : 1.06), 2.31) }
         case .twine, .sulk:
-            p.yaw = -d * (scene == .sulk ? 1.36 : 0.74)
+            p.yaw = -d * (outwardAngle(her: her) ?? 0)
             p.turn = -d * 0.24
             p.ear = scene == .sulk ? 0.57 : 0.06
             p.embrace = d * press
@@ -856,11 +922,12 @@ extension Meeting {
             let rise = ease((scene.duration - t - (foldsFirst ? 0 : 0.72)) / 1.61)
             var sleep = ease((t - (scene == .moonlight ? 3.2 : foldsFirst ? 0.52 : 1.54)) / 1.38) * rise
             if scene == .moonlight && t < 3.5 {
-                p.sit = 0.23
-                p.yaw = d * 0.83
-                p.turn = d * 0.17
-                p.pitch = 0.59
-                p.duck = 0.81
+                let lean = window(t, 0, 3.5, 0.55)
+                p.sit = 1 - 0.77 * lean
+                p.yaw = d * (0.29 + 0.54 * lean)
+                p.turn = d * 0.17 * lean
+                p.pitch = -0.14 + 0.73 * lean
+                p.duck = 0.81 * lean
                 lick(t, 3.2)
                 return
             }
@@ -1051,6 +1118,8 @@ extension Invitations {
             var front: Float = 0
             var back: Float = 0
             var overlap = false
+            var safeFront = Float.infinity
+            var safeBack = -Float.infinity
             for i in parts {
                 let u = point(left[i.rawValue], .zero) + (i == .head ? him.pose.contact - a.contact : .zero)
                 for j in parts {
@@ -1069,16 +1138,24 @@ extension Invitations {
                     let required = sqrt(span)
                     front = max(front, required - gap.z)
                     back = min(back, -required - gap.z)
+                    if gap.z >= required { safeBack = max(safeBack, required - gap.z) }
+                    if gap.z <= -required { safeFront = min(safeFront, -required - gap.z) }
                     overlap = overlap || abs(gap.z) < required
                 }
             }
+            let previous = size * her.previousDepth - him.previousDepth
             if overlap {
                 // Keep the same kitten in front throughout a crossing.
-                let previous = size * her.previousDepth - him.previousDepth
                 let depth =
                     abs(previous) > 0.045
                     ? (previous > 0 ? front : back)
                     : (front <= -back ? front : back)
+                him.setClearance(-0.48 * depth)
+                her.setClearance(0.52 * depth / size)
+            } else if abs(previous) > 0.001 {
+                // Ease out of the passing lane within the free space left
+                // between the coats, even on the first frame clear of contact.
+                let depth = limit(previous * him.depthDecay, safeBack, safeFront)
                 him.setClearance(-0.48 * depth)
                 her.setClearance(0.52 * depth / size)
             }
