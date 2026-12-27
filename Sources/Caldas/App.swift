@@ -50,7 +50,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hidden = false
     private var clock: Timer?
     private var motion = Motion()
-    private var pond: NSWindow?
     private var reduced = false
     private var lastPaint: TimeInterval = 0
     private var screens: [NSScreen] = []
@@ -105,8 +104,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openPond()
-        return true
+        if hidden { toggle() }
+        return false
     }
 
     @objc private func suspend() {
@@ -122,7 +121,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func motionSetting() {
         lastPaint = 0
         reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        (pond?.contentView as? PondView)?.reduced = reduced
     }
 
     private func start() {
@@ -204,18 +202,14 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             companion.render(pose)
             lastPaint = now
         }
-        let alpha: CGFloat = menuOpen ? 0 : (motion.state == .dragging && pond?.isKeyWindow != true ? 0.53 : 1)
+        let alpha: CGFloat = menuOpen ? 0 : (motion.state == .dragging ? 0.53 : 1)
         if panel.alphaValue != alpha { panel.alphaValue = alpha }
     }
 
-    private func request(_ choice: Play?) {
-        if hidden { toggle() }
-        motion.play(choice)
-        lastPaint = 0
-    }
-
     @objc private func performTrick(_ item: NSMenuItem) {
-        request(Play.allCases.indices.contains(item.tag) ? Play.allCases[item.tag] : nil)
+        if hidden { toggle() }
+        motion.play(Play.allCases.indices.contains(item.tag) ? Play.allCases[item.tag] : nil)
+        lastPaint = 0
     }
 
     private func addPlayMenu(_ menu: NSMenu) {
@@ -305,7 +299,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.tag = i
             item.state = (selection == i ? .on : .off)
         }
-        menu.addItem(withTitle: "Open Pond", action: #selector(openPond), keyEquivalent: "").target = self
         addPlayMenu(menu)
         addAntics(menu)
         menu.addItem(withTitle: "Clean Up Everything", action: #selector(clearMarks), keyEquivalent: "").target =
@@ -325,9 +318,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let entry = main.addItem(withTitle: "The Caldas Experience", action: nil, keyEquivalent: "")
         guard let shortcuts = menu.copy() as? NSMenu else { return }
         shortcuts.delegate = self
-        shortcuts.item(at: 2)?.keyEquivalent = "o"
-        shortcuts.insertItem(
-            withTitle: "Close Pond", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w", at: 3)
         entry.submenu = shortcuts
         NSApp.mainMenu = main
     }
@@ -362,32 +352,5 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hidden.toggle()
         visibility.title = hidden ? "Show Caldas" : "Hide Caldas"
         if hidden { stop() } else { start() }
-    }
-
-    @objc private func openPond() {
-        if hidden { toggle() }
-        if pond == nil {
-            let rect = NSRect(x: 0, y: 0, width: 780, height: 500)
-            let window = NSWindow(
-                contentRect: rect,
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                backing: .buffered, defer: false)
-            window.title = "Caldas’s Pond"
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.isReleasedWhenClosed = false
-            window.minSize = NSSize(width: 340, height: 260)
-            let view = PondView(frame: rect)
-            view.reduced = reduced
-            view.onPlay = { [weak self] choice in self?.request(choice) }
-            view.onScroll = { [weak self] d in self?.motion.scroll(d) }
-            window.contentView = view
-            window.center()
-            pond = window
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        pond?.makeKeyAndOrderFront(nil)
-        if pond?.isMiniaturized == true { pond?.deminiaturize(nil) }
-        pond?.makeFirstResponder(pond?.contentView)
     }
 }

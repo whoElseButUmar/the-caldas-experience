@@ -35,7 +35,7 @@ Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over
 | Leave the pointer still | Sniffs, listens and slow-blinks. Caldas may try an antic, wash, knead or shake out his fur. Eventually he curls up for a nap. |
 | Move after a nap | Wakes and stretches. Fast movement cuts the stretch short. |
 
-Caldas lets clicks and drags reach the app underneath. Use the pond or an empty area for click gestures. The desktop keeps the macOS pointer. The pond uses a brown dot.
+Caldas lets clicks and drags reach the app underneath. Try click gestures on an empty part of the desktop.
 
 ## Kitten Antics
 
@@ -73,22 +73,9 @@ Each mark uses a small transparent window that redraws only when needed. Once th
 
 Choose **Play with Caldas** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Caldas in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Back to Following** to stop early.
 
-In **Open Pond**, click the water or press Space to cycle through all 11 actions. Click a fish to offer a treat. Double-click for a jump. Escape or Command-W closes the pond. Opening the app again while it runs brings the pond back.
+Opening the app again shows Caldas if you hid him. He stays on the desktop.
 
-| Pond key | Action |
-| --- | --- |
-| 1 | Yarn ball |
-| 2 | Butterfly |
-| 3 | Feather |
-| 4 | Laser dot |
-| 5 | Fish treat |
-| 6 | Chin scratches |
-| 7 | High five |
-| 8 | Roll over |
-| 9 | Stand up |
-| 0 | Back to following |
-
-Spring Up and Take a Nap are also available from the menu or through Space. Cat Sounds defaults to off. It adds a purr during petting and a short chirrup for double-clicks, high fives and treats.
+Cat Sounds defaults to off. It adds a purr during petting and a short chirrup for double-clicks, high fives and treats.
 
 ## How it works
 
@@ -102,7 +89,7 @@ At a walk, the shoulder blades slide under the coat and the hind paws land close
 
 The movement references include [eight-week-old Ragdolls at play](https://www.youtube.com/watch?v=I9VXaOzgw18&t=153s) for paw placement and tail movement, [Bowie in slow motion](https://www.youtube.com/watch?v=uHHw-m6kBxE) for weight shifts and [a study of feline hip and knee movement](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0197837) for joint motion. The stride lengths and timing are hand-tuned for this model.
 
-Caldas reads pointer position, button state, scroll movement and modifier keys locally. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses and freezes the fish.
+Caldas reads pointer position, button state, scroll movement and modifier keys locally. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses.
 
 ## Build from source
 

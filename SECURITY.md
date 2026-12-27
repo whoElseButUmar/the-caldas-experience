@@ -6,7 +6,7 @@ Use [GitHub’s private vulnerability reporting form](https://github.com/whoElse
 
 ## What the app does
 
-The app polls the pointer location, primary mouse button and modifier state, and listens for scroll-wheel changes so the kitten can react across apps. It handles ordinary keys inside the pond when that window has focus. The desktop overlays let clicks reach the app underneath. Hold Option and move without clicking when cleaning up.
+The app polls the pointer location, primary mouse button and modifier state, and listens for scroll-wheel changes so the kitten can react across apps. The desktop overlays let clicks reach the app underneath. Hold Option and move without clicking when cleaning up.
 
 The app stores size and sound preferences locally. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It makes no network requests. It has no updater, login item, privileged installer or persistent helper.
 
