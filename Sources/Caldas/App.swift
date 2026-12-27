@@ -34,7 +34,7 @@ final class CompanionView: NSView {
             CATransaction.commit()
         }
         guard let renderer, let frame = canvas.nextDrawable() else { return }
-        renderer.draw(pose, to: frame.texture, drawable: frame)
+        renderer.draw(pose, to: frame.texture, panelWidth: bounds.width, drawable: frame)
     }
 }
 
@@ -290,7 +290,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let oldCenter = fish.center
             motion.encounter = fish.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: motion, reduced: reduced)
-            let fps: Double = fish.resting ? 15 : (conserve ? 24 : 30)
+            let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
             if !menuOpen
                 && (lastSwim == 0
                     || (reduced
@@ -299,7 +299,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             {
                 let box = NSRect(
                     x: fish.center.x - 79 * s, y: fish.center.y - 63.8 * s, width: 158 * s, height: 127.6 * s)
-                fishPanel.setFrame(box, display: false)
+                if fishPanel.frame != box { fishPanel.setFrame(box, display: false) }
                 fishView.render(fish.pose)
                 if !fishPanel.isVisible { fishPanel.orderFrontRegardless() }
                 lastSwim = now

@@ -10,6 +10,7 @@ import simd
             var cat = Motion(spontaneous: false)
             var fish = Finnegan()
             let seat = WanderStep(feet: CGPoint(x: -812, y: -327), direction: 1)
+            var trailing = false
             var reached = false
             var evaded = false
             for i in 0..<(hz * 58) {
@@ -28,6 +29,7 @@ import simd
                 let angle = fish.pose.yaw
                 cat.encounter = fish.step(
                     now: now, frame: rect, scale: 1, pointer: pointer, cat: cat, reduced: false)
+                if abs(fish.pose.trail - fish.pose.bank) > 0.12 { trailing = true }
                 seen.insert(fish.activity)
                 let p = fish.center
                 precondition(rect.insetBy(dx: 72, dy: 54).contains(p))
@@ -41,7 +43,37 @@ import simd
                 }
             }
             print("Visit at", hz, "Hz. Reached", reached, "evaded", evaded)
-            precondition(reached && evaded)
+            precondition(reached && evaded && trailing)
+            // The mixed routine can interrupt a long ascent with a rest, and
+            // a second autonomous visit may follow. Isolate one complete trip.
+            var surface = Finnegan()
+            surface.request(.surface)
+            var gulping = false
+            var breaths = 0
+            for i in 0..<(hz * 12) {
+                _ = surface.step(
+                    now: Double(i) / Double(hz), frame: rect, scale: 1, pointer: pointer, cat: cat, reduced: false)
+                if surface.activity != .surface { break }
+                if surface.pose.gulp > 0.5 {
+                    if !gulping { breaths += 1 }
+                    precondition(surface.center.y > rect.maxY - 78 && surface.pose.pitch < -0.55)
+                }
+                gulping = surface.pose.gulp > 0.5
+            }
+            precondition(surface.activity == .drift && breaths == 1)
+
+            var calm = Finnegan()
+            calm.request(.forage)
+            var nips = 0
+            var mouth = false
+            for i in 0..<(hz * 5) {
+                _ = calm.step(
+                    now: Double(i) / Double(hz), frame: rect, scale: 1, pointer: pointer, cat: cat, reduced: false)
+                if calm.pose.gulp > 0.25 && !mouth { nips += 1 }
+                mouth = calm.pose.gulp > 0.25
+            }
+            precondition(nips == 2)
+            print("Checked the turn, surface gulp and foraging at", hz, "Hz")
             for scale: CGFloat in [0.625, 1, 1.5, 2] {
                 let small = CGRect(x: -800, y: 27, width: 500, height: 350)
                 let old = fish.pose.phase

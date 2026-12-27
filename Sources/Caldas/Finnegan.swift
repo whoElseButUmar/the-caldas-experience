@@ -10,6 +10,19 @@ struct FinPose {
     var bank: Float = 0
     var spread: Float = 0
     var breath: Float = 0
+    var paddle: Float = 0
+    var brake: Float = 0
+    var trail: Float = 0
+    var gulp: Float = 0
+}
+
+extension FinPose {
+    // Project the mouth through the same pitch, yaw and roll as the mesh.
+    var snout: SIMD2<Float> {
+        let x = -58.8 * cos(pitch) + 24.2 * sin(pitch)
+        let y = -58.8 * sin(pitch) - 24.2 * cos(pitch)
+        return SIMD2(x * cos(yaw), y * cos(bank * 0.25) + x * sin(yaw) * sin(bank * 0.25))
+    }
 }
 
 // The fish and kitten share screen positions, never animation clocks.
@@ -23,7 +36,7 @@ struct Encounter {
 
 struct Finnegan {
     enum Activity: CaseIterable {
-        case cruise, drift, surface, rest, inspect, display, visit, circle, tease, flee, shadow, toy, doze
+        case forage, cruise, drift, surface, rest, inspect, display, visit, circle, tease, flee, shadow, toy, doze
     }
     private typealias XY = SIMD2<Float>
     private(set) var activity = Activity.visit
@@ -36,17 +49,27 @@ struct Finnegan {
     private var age: Float = 0, duration: Float = 6
     private var refractory: Float = 0, interest: Float = 0, nextVisit: Float = 15
     private var side: Float = 1, heading: Float = 0
+    private var angular: Float = 0
+    private var coastClock: Float = 0
+    private var breathing: Float = 0
+    private var peckAge: Float = 0
+    private var airIn: Float = 32
+    private var surfaceAge: Float = 0
+    private var attentionPoint = XY.zero
     private var command: Activity?
     private var heardAntic: UInt?
     private var watchedToy: UInt?
     private var previousPointer = XY.zero
     var resting: Bool { activity == .rest || activity == .doze }
+    var settled: Bool { resting && length(velocity) < 12 && abs(angular) < 0.15 }
     var courting: Bool { [.visit, .circle, .tease, .shadow, .doze].contains(activity) }
     mutating func request(_ choice: Activity) { command = choice }
 
     private mutating func start(_ next: Activity, _ seconds: Float) {
         activity = next
         age = 0
+        surfaceAge = 0
+        peckAge = 0
         duration = seconds
         if courting { nextVisit = Float.random(in: 13...26) }
     }
@@ -72,6 +95,7 @@ struct Finnegan {
             side = feet.x > bounds.x * 0.5 ? -1 : 1
             position = inside(feet + XY(222 * side, 161))
             velocity = .zero
+            angular = 0
             heading = side > 0 ? 0 : -.pi
             pose = FinPose(yaw: heading)
             previousPointer = cursor
@@ -89,6 +113,7 @@ struct Finnegan {
             return nil
         }
         age += dt
+        airIn -= dt * (1 + pose.effort + pose.spread * 1.6)
         nextVisit -= dt
         refractory -= dt
         interest -= dt
@@ -96,8 +121,7 @@ struct Finnegan {
         let near = length(delta) < 242
         let toy = cat.pose.toy != nil && cat.pose.propSize > 0.2
         let pointerNearby = length(cursor - position) < 110 && length(cursor - previousPointer) > 0.8
-        let look: Float = cos(pose.yaw)
-        let nose = position + XY(-56 * look, -23 - 54 * pose.pitch)
+        let nose = position + pose.snout
         let noisy = cat.antic == .sneeze || cat.antic == .scratch || cat.antic == .bunny
         var alarm = noisy && cat.elapsed > 0.55 && cat.elapsed < 1.15
         alarm = alarm || near && (cat.pose.airborne > 0.25 || cat.pose.jump > 0.25 || cat.pose.run > 0.61)
@@ -134,6 +158,7 @@ struct Finnegan {
             switch trick {
             case .wet, .dig:
                 let x: Float = trick == .wet ? 39 : -39
+                attentionPoint = feet + XY(x, 0)
                 destination = inside(feet + XY(x + side * 64, 50))
                 start(.inspect, 3)
             case .wink, .chirp, .back:
@@ -149,6 +174,7 @@ struct Finnegan {
             start(.doze, 7)
         } else if pointerNearby && !courting && interest <= 0 && activity != .flee && !resting {
             interest = 15
+            attentionPoint = cursor
             destination = inside(cursor + XY(cursor.x < position.x ? 76 : -76, 24))
             start(.inspect, 2.4)
         } else if age >= duration {
@@ -157,7 +183,13 @@ struct Finnegan {
                 start(.display, 1.8)
             } else if activity == .visit && near {
                 start([Activity.circle, .tease, .shadow].randomElement()!, 4)
-            } else if activity == .surface || activity == .inspect {
+            } else if activity == .surface {
+                destination = inside(position + XY(-cos(pose.yaw) * 87, -68))
+                start(.drift, 2.8)
+            } else if airIn <= 0 {
+                destination = inside(position + XY(-cos(pose.yaw) * 147, high.y))
+                start(.surface, bounds.y / 87 + 3)
+            } else if activity == .inspect {
                 destination = position
                 start(.drift, 2.5)
             } else if nextVisit <= 0 {
@@ -165,9 +197,10 @@ struct Finnegan {
                 start(nap ? .doze : .visit, 8)
             } else {
                 destination = XY(Float.random(in: low.x...high.x), Float.random(in: low.y...high.y))
-                let next = [Activity.cruise, .surface, .cruise, .rest, .shadow, .cruise, .drift].randomElement()!
+                let next = [Activity.cruise, .forage, .rest, .shadow, .cruise, .drift].randomElement()!
                 if next == .drift { destination = position }
-                start(next, Float.random(in: 3.5...7.5))
+                if next == .forage { destination = inside(position + XY(-cos(pose.yaw) * 112, -83)) }
+                start(next, Float.random(in: 4.1...7.5))
             }
         }
 
@@ -176,8 +209,23 @@ struct Finnegan {
         var face: Float?
         switch activity {
         case .surface:
-            goal.y = high.y - 5
+            goal.y = high.y
+            if high.y - position.y < 13 && surfaceAge == 0 {
+                destination.x = position.x
+                surfaceAge = 0.001
+            }
+            if surfaceAge > 0 {
+                surfaceAge += dt
+                if surfaceAge > 0.55 { airIn = 35 + 6 * sin(pose.time) }
+                duration = age + 1.41 - surfaceAge
+            }
             speed = 145
+        case .forage:
+            speed = 91
+            if length(position - destination) < 14 || peckAge > 0 {
+                peckAge += dt
+                goal.y -= 13 * window(peckAge, 0.06, 0.65, 0.23) + 8 * window(peckAge, 1.0, 1.46, 0.21)
+            }
         case .rest:
             goal.y = low.y + 5
             speed = 103
@@ -211,46 +259,81 @@ struct Finnegan {
                 goal = feet + XY(side * 139, 135)
             }
         case .flee: speed = 326
-        case .inspect: face = interest > 12 ? cursor.x : feet.x
+        case .inspect: face = attentionPoint.x
         case .display: face = near ? feet.x : cursor.x
         case .cruise: break
         }
         let t = pose.time
-        goal += XY(4 * sin(t * 1.37), 5 * cos(t * 1.81)) * (resting ? 0.22 : 1)
+        // Small buoyancy corrections and a shallow arc during long traversals.
+        let bob = XY(3 * sin(t * 1.3) + 2 * cos(t * 0.7), 4 * cos(t * 1.8) + 1.8 * sin(t * 0.6))
+        goal += bob * (resting ? 0.18 : (activity == .surface ? 0 : 1))
+        if activity == .cruise {
+            goal.y += min(63, length(goal - position) * 0.16) * sin(1.32 * age)
+        }
         let gap = inside(goal) - position
         let distance = length(gap)
         let dx = (face ?? (position.x + gap.x)) - position.x
         if abs(dx) > 22 { heading = dx > 0 ? -.pi : 0 }
-        let turn = heading - pose.yaw
         let dart = activity == .flee
-        let angular = limit(turn * 6, -5.6, 5.6)
-        pose.yaw += angular * dt
-        let alignment = max(0.12, cos(heading - pose.yaw))
-        let desired = gap * (min(speed, distance * 2.6) / max(1, distance)) * (face == nil ? alignment : 1)
+        let still = resting && distance < 24
+        let speedNow = length(velocity)
+        let turn = heading - pose.yaw
+        let maxTurn: Float = dart ? 5.56 : 4.65
+        let steering = limit(turn * 6.4, -maxTurn, maxTurn)
+        angular += (steering - angular) * (1 - exp(-dt * (dart ? 17 : 11)))
+        pose.yaw = limit(pose.yaw + angular * dt, -.pi, 0)
+        let alignment = max(0.075, cos(heading - pose.yaw))
+        let facing: Float = face == nil || distance > 96 ? alignment : 1
+
+        // The fish pushes for a few beats, then loses speed to drag.
+        // Near the target the pectorals take over and the tail relaxes.
+        let glide = 1 - exp(-dt * 6)
+        coastClock = (coastClock + dt * (3.24 + 0.44 * sin(t * 1.3) + 0.52 * pose.effort)).truncatingRemainder(
+            dividingBy: 2 * .pi)
+        let burst = dart ? 1 : ease((cos(coastClock) + 0.65) * 0.85)
+        let cruise = limit((distance - 20) / 77)
+        let stroke = 1 - cruise * (1 - burst) * 0.37
+        let desired = gap * (min(speed * stroke, distance * 2.5) / max(1, distance)) * facing
         let push = desired - velocity
-        velocity += push * min(1, (dart ? 1160 : 437) * dt / max(1, length(push)))
-        velocity *= exp(-dt * 0.21)
+        let braking = limit((speedNow - length(desired)) / 65)
+        let thrust: Float = dart ? 1180 : 260 + burst * 174 + braking * 110
+        velocity += push * min(1, thrust * dt / max(1, length(push)))
+        velocity *= exp(-dt * (0.20 + 0.38 * braking))
         let next = position + velocity * dt
         position = inside(next)
         if next.x != position.x { velocity.x = 0 }
         if next.y != position.y { velocity.y = 0 }
-        let effort = limit(length(velocity) / 225 + abs(angular) * 0.056)
-        let spread: Float = activity == .display ? 1 : (activity == .tease ? 0.65 : 0)
-        let glide = 1 - exp(-dt * 5)
-        pose.bank += (angular * 0.15 - pose.bank) * glide
+        let drive = limit(length(velocity) / 190) * (0.37 + 0.63 * burst)
+        let effort = limit(drive + abs(angular) * 0.07 + limit(length(push) / 300) * 0.17)
+        let display = activity == .display ? window(age, 0, duration, 0.47) : 0
+        let spread: Float = display * (0.92 + 0.08 * sin(t * 4)) + (activity == .tease ? 0.48 : 0)
+        pose.bank += (angular * 0.166 - pose.bank) * (1 - exp(-dt * 10))
+        pose.trail += (pose.bank - pose.trail) * (1 - exp(-dt * 4.7))
+        pose.brake += (braking - pose.brake) * glide
         pose.effort += (effort - pose.effort) * glide
         pose.spread += (spread - pose.spread) * glide
-        let pitch = limit(-0.06 - velocity.y * 0.003 - abs(velocity.x) * 0.0015, -0.39, 0.054)
-        pose.pitch += (pitch + 0.036 * sin(t * 1.8) - pose.pitch) * glide
-        let rate: Float = resting && distance < 18 ? 0.31 : 1
-        pose.phase = (pose.phase + dt * (2.85 * rate + 12 * pose.effort)).truncatingRemainder(
-            dividingBy: 200 * Float.pi)
-        pose.time = (pose.time + dt * rate).truncatingRemainder(dividingBy: 200 * Float.pi)
-        pose.breath = 0.48 + 0.4 * sin(t * 5.1)
-        if activity == .surface && distance < 19 { pose.breath += 1.3 * max(0, sin(t * 4)) }
+        let level = limit(length(velocity) / 72)
+        var pitch = -0.09 - 0.27 * level - limit(velocity.y * 0.004, -0.42, 0.49)
+        if activity == .surface { pitch = -0.74 - 0.07 * window(surfaceAge, 0.12, 1.12, 0.28) }
+        if activity == .inspect { pitch = limit((position.y - attentionPoint.y) * 0.006 - 0.34, -0.55, 0.025) }
+        let peck = window(peckAge, 0.08, 0.67, 0.17) + window(peckAge, 1.02, 1.48, 0.16)
+        if activity == .forage { pitch = -0.17 + 0.23 * peck }
+        if still { pitch = -0.34 }
+        pose.pitch += (limit(pitch + 0.034 * sin(t * 1.8), -0.83, 0.065) - pose.pitch) * glide
+        let rate: Float = still ? 0.35 : 1
+        let beat = 1.86 * rate + 14.3 * pose.effort
+        pose.phase = (pose.phase + dt * beat).truncatingRemainder(dividingBy: 2 * .pi)
+        // Preserve independent cycles through a rest, a turn and a burst.
+        let paddleRate = rate * (17.8 + 2.6 * cos(1.3 * t) + 7 * pose.brake + abs(angular))
+        pose.paddle = (pose.paddle + dt * paddleRate).truncatingRemainder(dividingBy: 2 * .pi)
+        pose.time = (pose.time + dt * rate).truncatingRemainder(dividingBy: 20 * .pi)
+        breathing = (breathing + dt * (still ? 2.74 : 4.2 + pose.effort * 3.1)).truncatingRemainder(
+            dividingBy: 2 * .pi)
+        pose.breath = 0.50 + 0.48 * sin(breathing)
+        pose.gulp = window(surfaceAge, 0.29, 0.91, 0.22) + 0.51 * peck
         let relative = position - feet
         guard length(relative) < 270 && !nap else { return nil }
-        let focus = position + XY(-56 * cos(pose.yaw), -23 - 54 * pose.pitch)
+        let focus = position + pose.snout
         return Encounter(
             offset: focus - feet, rush: pose.effort, display: pose.spread, curious: courting || activity == .toy)
     }

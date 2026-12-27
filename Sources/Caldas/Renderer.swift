@@ -12,7 +12,7 @@ private let shader = """
         float material;
         float4 detail;
     };
-    struct Settings { float4 gaze, camera, state, movement, expression, spine; };
+    struct Settings { float4 gaze, camera, state, movement, expression, spine, coat; };
     float4 project(float3 p, constant Settings &u) {
         float a = u.camera.z;
         float y = p.y*cos(a)-p.z*sin(a);
@@ -140,6 +140,7 @@ private let shader = """
             float3 flow = r*v.strand.xyz;
             int k=id%7;
             float f=float(k/2)*0.3333333;
+            if (u.coat.y>0.5 && (k==2 || k==3)) f=0.5;
             float l=length(flow);
             float seed=v.strand.w;
             float3 axis=normalize(cross(flow,view)+float3(0.00001));
@@ -152,7 +153,7 @@ private let shader = """
             }
             float3 tangent=normalize(flow+curve*(1.0-2.0*f)+bend*2.0*f);
             float3 wing=normalize(cross(tangent,view)+0.00001);
-            float width=v.tint.w*(1.0-f*0.88);
+            float width=v.tint.w*u.coat.x*(1.0-f*0.88);
             if (k==6) width=0.0;
             if (k<2) width*=0.76;
             p+=f*flow+f*(1.0-f)*curve+f*f*bend+wing*width*(k%2==0?-1.0:1.0);
@@ -388,6 +389,20 @@ private enum RenderFailure: LocalizedError {
     }
 }
 
+// Keep the same roots from one tier to the next. The model groups
+// neighbors by normal, so sampling within each group preserves coverage.
+struct CoatDetail {
+    let keep: Int
+    let width: Float
+    let compact: Bool
+    let offset: Int
+    var triangles: Int { compact ? 3 : 5 }
+    func count(_ roots: Int) -> Int {
+        roots / 8 * keep + Self.rank.prefix(roots % 8).filter { $0 < keep }.count
+    }
+    static let rank = [0, 4, 2, 6, 1, 5, 3, 7]
+}
+
 final class Renderer {
     let gpu: MTLDevice
     let queue: MTLCommandQueue
@@ -398,6 +413,11 @@ final class Renderer {
     var colorBuffer, depthBuffer, resolved, output: MTLTexture?
     let samples: Int
     private let batch = 8192
+    private let coats: [CoatDetail]
+
+    func coatDetail(panelWidth: CGFloat) -> CoatDetail {
+        coats[panelWidth < 240 ? 0 : panelWidth < 380 ? 1 : panelWidth < 540 ? 2 : 3]
+    }
 
     init() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw RenderFailure.missingDevice }
@@ -439,17 +459,23 @@ final class Renderer {
         strands = try upload(model.hairs)
         indexCount = model.elements.count
         hairCount = model.hairs.count
-        // Reuse one set of 16-bit indices for all 260,334 strands.
         var order = [UInt16]()
-        order.reserveCapacity(batch * 15)
-        for j in 0..<batch {
-            for k in [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6] { order.append(UInt16(j * 7 + k)) }
+        var levels = [CoatDetail]()
+        for (keep, width, compact) in [(4, Float(1.8), true), (6, 1.27, true), (7, 1.12, false), (8, 1, false)] {
+            let level = CoatDetail(keep: keep, width: width, compact: compact, offset: order.count * 2)
+            let path = compact ? [0, 1, 2, 2, 1, 3, 2, 3, 6] : [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6]
+            for j in 0..<batch where CoatDetail.rank[j % 8] < keep {
+                for k in path { order.append(UInt16(j * 7 + k)) }
+            }
+            levels.append(level)
         }
+        coats = levels
         ribbons = try upload(order)
     }
 
     @discardableResult func draw(
-        _ pose: Pose, to texture: MTLTexture, camera: Camera = Camera(), drawable: CAMetalDrawable? = nil
+        _ pose: Pose, to texture: MTLTexture, camera: Camera = Camera(), panelWidth: CGFloat = 608,
+        drawable: CAMetalDrawable? = nil
     ) -> MTLCommandBuffer? {
         let w = texture.width
         let h = texture.height
@@ -497,6 +523,7 @@ final class Renderer {
         let right = bones[Part.armR.rawValue].columns.0.y
         let ridge = (left - right) * pose.moving * 0.71
         let lag = pose.moving * (0.049 * sin(2 * pose.phase - 1.1) + 0.134 * pose.gallop * sin(pose.phase))
+        let level = coatDetail(panelWidth: panelWidth)
         let settings = [
             Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
             Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
@@ -504,6 +531,7 @@ final class Renderer {
             Q(max(pose.wash, max(pose.toeWash, pose.furWash)), pose.jump, pose.mouth, pose.lick),
             Q(pose.wink, pose.pile, pose.jawAngle, pose.yawn),
             Q(arch, max(0, ridge), max(0, -ridge), lag),
+            Q(level.width, level.compact ? 1 : 0, 0, 0),
         ]
         settings.withUnsafeBytes {
             enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0)
@@ -524,8 +552,8 @@ final class Renderer {
         for start in stride(from: 0, to: hairCount, by: batch) {
             enc.setVertexBuffer(strands, offset: start * MemoryLayout<Vertex>.stride, index: 2)
             enc.drawIndexedPrimitives(
-                type: .triangle, indexCount: min(batch, hairCount - start) * 15,
-                indexType: .uint16, indexBuffer: ribbons, indexBufferOffset: 0)
+                type: .triangle, indexCount: level.count(min(batch, hairCount - start)) * level.triangles * 3,
+                indexType: .uint16, indexBuffer: ribbons, indexBufferOffset: level.offset)
         }
         enc.endEncoding()
         let composite = MTLRenderPassDescriptor()
@@ -549,7 +577,9 @@ final class Renderer {
     }
 
     #if OFFLINE_RENDER
-        func snapshot(_ pose: Pose, width: Int, height: Int, camera: Camera = Camera()) -> CGImage {
+        func snapshot(_ pose: Pose, width: Int, height: Int, camera: Camera = Camera(), panelWidth: CGFloat = 608)
+            -> CGImage
+        {
             if output?.width != width || output?.height != height {
                 let d = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -557,7 +587,7 @@ final class Renderer {
                 d.usage = [.renderTarget, .shaderRead]
                 output = gpu.makeTexture(descriptor: d)!
             }
-            precondition(draw(pose, to: output!, camera: camera) != nil)
+            precondition(draw(pose, to: output!, camera: camera, panelWidth: panelWidth) != nil)
             var pixels = Data(count: width * height * 4)
             pixels.withUnsafeMutableBytes {
                 output!.getBytes(

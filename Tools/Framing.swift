@@ -9,13 +9,16 @@ import AppKit
         checkFace(r, Pose(yaw: 0.493, turn: -0.405, pitch: -0.057, tilt: 0.394))
         checkYawn(r)
         let fish = try FinRenderer(device: r.gpu)
+        checkDetail(r, fish)
         var fishCount = 0
-        for i in 0..<360 {
+        for i in 0..<720 {
             let t = Float(i) / 30
             let p = FinPose(
                 time: t, phase: 11 * t, effort: 0.5 + 0.5 * sin(5 * t), yaw: -1.57 + 1.57 * cos(2 * t),
-                pitch: -0.16 + 0.26 * sin(3 * t), bank: 0.85 * sin(2 * t), spread: 0.5 + 0.5 * sin(4 * t))
-            let shot = fish.snapshot(p, width: 395, height: 319)
+                pitch: -0.38 + 0.45 * sin(3 * t), bank: 0.85 * sin(2 * t), spread: 0.5 + 0.5 * sin(4 * t),
+                breath: 0.66, paddle: 20 * t, brake: 0.28, trail: 0.73 * sin(2 * t - 0.64), gulp: 0.7)
+            let width = [296, 474, 711, 948][i / 180]
+            let shot = fish.snapshot(p, width: width, height: Int(Double(width) * 638 / 790))
             let bytes = shot.dataProvider!.data!
             defer { withExtendedLifetime(bytes) {} }
             let pixels = CFDataGetBytePtr(bytes)!
@@ -124,6 +127,58 @@ import AppKit
 
     // Sample the rendered face so an overlapping whisker pad or fur patch
     // that covers the nose, mouth or pupils fails the test.
+    // Compare premultiplied color and silhouette at the pixel density
+    // of a Retina display. Transparent margins do not affect the score.
+    private static func checkDetail(_ cat: Renderer, _ fish: FinRenderer) {
+        func error(_ a: CGImage, _ b: CGImage, width: Int) -> Double {
+            let h = width * a.height / a.width
+            func reduce(_ image: CGImage) -> [UInt8] {
+                var bytes = [UInt8](repeating: 0, count: width * h * 4)
+                bytes.withUnsafeMutableBytes { data in
+                    let c = CGContext(
+                        data: data.baseAddress, width: width, height: h, bitsPerComponent: 8,
+                        bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                    c.interpolationQuality = .high
+                    c.draw(image, in: CGRect(x: 0, y: 0, width: width, height: h))
+                }
+                return bytes
+            }
+            let x = reduce(a)
+            let y = reduce(b)
+            var diff = 0
+            var n = 0
+            for j in stride(from: 0, to: x.count, by: 4) where x[j + 3] > 0 || y[j + 3] > 0 {
+                n += 4
+                for k in 0...3 { diff += abs(Int(x[j + k]) - Int(y[j + k])) }
+            }
+            precondition(n > 0)
+            return Double(diff) / Double(n)
+        }
+        for s: CGFloat in [0.625, 1, 1.5, 2] {
+            let w = Int(min(1488, 1216 * s))
+            let h = w * 168 / 304
+            let fw = Int((474 * s).rounded())
+            let fh = Int((382.8 * s).rounded())
+            var fur = 0.0
+            var fin = 0.0
+            for angle: Float in [0, 0.57, 1.45] {
+                let p = Pose(t: 1.1, yaw: angle, pitch: -0.12)
+                let a = cat.snapshot(p, width: w, height: h, panelWidth: 304 * s)
+                let b = cat.snapshot(p, width: w, height: h)
+                fur = max(fur, error(a, b, width: Int(608 * s)))
+                let f = FinPose(
+                    time: 1.25, phase: 2.6, effort: 0.4, yaw: -angle, pitch: -0.31, bank: 0.6, spread: 0.52,
+                    paddle: 1.8)
+                let c = fish.snapshot(f, width: fw, height: fh)
+                let d = fish.snapshot(f, width: fw, height: fh, fullDetail: true)
+                fin = max(fin, error(c, d, width: Int(316 * s)))
+            }
+            print("Size", s, "largest mean channel difference out of 255. Cat", fur, "fish", fin)
+            precondition(fur < 7 && fin < 14)
+        }
+    }
+
     private static func checkFace(_ r: Renderer, _ pose: Pose) {
         let camera = Camera(halfWidth: 1, halfHeight: 1, tilt: 0.16, center: 2.20)
         let frame = r.snapshot(pose, width: 800, height: 800, camera: camera)

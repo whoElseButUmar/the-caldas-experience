@@ -24,7 +24,9 @@ Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over
 
 <img src="docs/finnegan.jpg" width="540" alt="Finnegan with silver-blue scales and a flowing cobalt tail edged in red">
 
-Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fish with his eyes, tilt his head and lift a paw. If the paw comes close enough, Finnegan darts away. Try **Swim Around Caldas** or **Flare Fins** while Caldas is awake.
+Try **Finnegan → Swim to the Surface**. He angles upward, fans his small fins to brake, takes one gulp and drifts away. Choose **Flare Fins** for a closer look at the red tips and the folds of his tail.
+
+Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fish with his eyes, tilt his head and lift a paw. If the paw comes close enough, Finnegan darts away. Try **Swim Around Caldas** while Caldas is awake.
 
 Left alone, Finnegan cruises, hovers, takes breaks and visits Caldas. He can investigate a toy or a wet paw, startle at a sneeze or settle near the sleeping kitten. Each pet chooses what to do next based on movement, distance and what the other pet is doing.
 
@@ -102,9 +104,9 @@ Cat Sounds defaults to off. It adds a purr during petting and a short chirrup fo
 
 ## How it works
 
-Swift creates the kitten and toys in memory. Metal draws them on a transparent panel. The renderer bends 260,334 strands across the kitten and yarn, draws reflections on the eyes and moves the eyelids independently of the pupils. The tail bends through 16 linked sections. The model uses no downloaded assets, photos or third-party libraries.
+Swift creates the kitten and toys in memory. Metal draws them on a transparent panel. At full detail, the renderer bends 260,334 strands across the kitten and yarn, draws reflections on the eyes and moves the eyelids independently of the pupils. The tail bends through 16 linked sections. The model uses no downloaded assets, photos or third-party libraries.
 
-Finnegan’s body bends into each turn. His small paired fins paddle as he hovers, while his tail beats harder as he accelerates. The model draws individual scale highlights and ripples along the fin rays. The motion takes cues from [a fish veterinarian’s observations of bettas at rest and in motion](https://cafishvet.com/betta/give-your-betta-a-break/). The backgrounds in the previews are only for display.
+Finnegan’s body bends into each turn. His small paired fins paddle as he hovers, while his tail beats harder as he accelerates. The model draws individual scale highlights and ripples along the fin rays. The motion takes cues from [a fish veterinarian’s observations of bettas at rest and in motion](https://cafishvet.com/betta/give-your-betta-a-break/). Finnegan also visits the surface sooner after prolonged activity. This draws on [research into air breathing in displaying bettas](https://pubmed.ncbi.nlm.nih.gov/23178457/). His breathing and swimming intervals are tuned for the desktop. The backgrounds appear only in the previews.
 
 Each leg has one continuous surface. The fur follows the bend from shoulder to wrist and from hip to ankle. The lower jaw pivots when Caldas opens his mouth. His tongue cups during a yawn and curls over his nose after a treat. When he washes, the tip follows the position of his raised paw.
 
@@ -131,12 +133,22 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 | --- | --- |
 | `./check.sh` | Checks fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
-| `./render-check.sh` | Checks both pets for clipping and inspects Caldas’s face and jaw. |
+| `./render-check.sh` | Checks framing, face and jaw movement, and pixel differences from full detail at each size. |
+| `./detail-check.sh` | Alternates size-based and full-detail renders of the same poses. Reports median and 95th percentile GPU times per pet after warmup. |
 | `./benchmark.sh` | Measures Caldas’s GPU time at 1216 × 672 after a warmup. It excludes CPU work and desktop compositing. |
 | `./preview.sh` | Renders a silent 32-second movie and a slow-motion gait study in `.build`. The studio background appears only in the preview. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
 
 ## Resource use
+
+**Cat Size** adjusts both pets automatically. At smaller sizes the renderer keeps a stable subset of the coat, adjusts hair width and simplifies short curves. Finnegan keeps more detail across the folds of his fins than along each ray. The eyes and mouth have their own meshes. Large uses full detail.
+
+| Size | Caldas’s fur triangles | Finnegan’s total triangles |
+| --- | ---: | ---: |
+| Tiny | 390,501 | 7,808 |
+| Small | 585,753 | 12,320 |
+| Medium | 1,138,965 | 18,304 |
+| Large | 1,301,670 | 27,840 |
 
 The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. Turning Finnegan off releases his panel and renderer. Hiding both pets stops the timer and removes the scroll monitor. Display sleep pauses both pets.
 
