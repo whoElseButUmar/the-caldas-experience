@@ -1,0 +1,257 @@
+import Foundation
+import simd
+
+struct FinPose {
+    var time: Float = 0
+    var phase: Float = 0
+    var effort: Float = 0
+    var yaw: Float = 0
+    var pitch: Float = 0
+    var bank: Float = 0
+    var spread: Float = 0
+    var breath: Float = 0
+}
+
+// The fish and kitten share screen positions, never animation clocks.
+// Distances in the simulation are in points at the default pet size.
+struct Encounter {
+    let offset: SIMD2<Float>
+    let rush: Float
+    let display: Float
+    let curious: Bool
+}
+
+struct Finnegan {
+    enum Activity: CaseIterable {
+        case cruise, drift, surface, rest, inspect, display, visit, circle, tease, flee, shadow, toy, doze
+    }
+    private typealias XY = SIMD2<Float>
+    private(set) var activity = Activity.visit
+    private(set) var pose = FinPose()
+    private(set) var center = CGPoint.zero
+    private var position = XY.zero, velocity = XY.zero, destination = XY.zero
+    private var last: Double?
+    private var space = CGRect.zero
+    private var size: CGFloat = 0
+    private var age: Float = 0, duration: Float = 6
+    private var refractory: Float = 0, interest: Float = 0, nextVisit: Float = 15
+    private var side: Float = 1, heading: Float = 0
+    private var command: Activity?
+    private var heardAntic: UInt?
+    private var watchedToy: UInt?
+    private var previousPointer = XY.zero
+    var resting: Bool { activity == .rest || activity == .doze }
+    var courting: Bool { [.visit, .circle, .tease, .shadow, .doze].contains(activity) }
+    mutating func request(_ choice: Activity) { command = choice }
+
+    private mutating func start(_ next: Activity, _ seconds: Float) {
+        activity = next
+        age = 0
+        duration = seconds
+        if courting { nextVisit = Float.random(in: 13...26) }
+    }
+
+    mutating func step(
+        now: Double, frame: CGRect, scale: CGFloat, pointer: CGPoint, cat: Motion,
+        reduced: Bool
+    ) -> Encounter? {
+        let dt = min(0.085, max(0, Float(now - (last ?? now))))
+        last = now
+        func local(_ p: CGPoint) -> XY { XY(Float((p.x - frame.minX) / scale), Float((p.y - frame.minY) / scale)) }
+        let bounds = local(CGPoint(x: frame.maxX, y: frame.maxY))
+        let low = simd_min(bounds * 0.5, XY(78, 59))
+        let high = bounds - low
+        func inside(_ q: XY) -> XY { simd_clamp(q, low, high) }
+        let feet = local(cat.feet)
+        let cursor = local(pointer)
+        let nap = cat.pose.lie > 0.7 || cat.state == .asleep || cat.state == .dreaming
+        let reset = frame != space || scale != size
+        if reset {
+            size = scale
+            space = frame
+            side = feet.x > bounds.x * 0.5 ? -1 : 1
+            position = inside(feet + XY(222 * side, 161))
+            velocity = .zero
+            heading = side > 0 ? 0 : -.pi
+            pose = FinPose(yaw: heading)
+            previousPointer = cursor
+            start(.visit, 6)
+        }
+        defer {
+            center = CGPoint(
+                x: frame.minX + CGFloat(position.x) * scale, y: frame.minY + CGFloat(position.y) * scale)
+            previousPointer = cursor
+        }
+        if reduced {
+            if reset { position = inside(feet + XY(side * 155, 95)) }
+            velocity = .zero
+            command = nil
+            return nil
+        }
+        age += dt
+        nextVisit -= dt
+        refractory -= dt
+        interest -= dt
+        let delta = position - feet
+        let near = length(delta) < 242
+        let toy = cat.pose.toy != nil && cat.pose.propSize > 0.2
+        let pointerNearby = length(cursor - position) < 110 && length(cursor - previousPointer) > 0.8
+        let look: Float = cos(pose.yaw)
+        let nose = position + XY(-56 * look, -23 - 54 * pose.pitch)
+        let noisy = cat.antic == .sneeze || cat.antic == .scratch || cat.antic == .bunny
+        var alarm = noisy && cat.elapsed > 0.55 && cat.elapsed < 1.15
+        alarm = alarm || near && (cat.pose.airborne > 0.25 || cat.pose.jump > 0.25 || cat.pose.run > 0.61)
+        if near && !nap && refractory <= 0 && max(cat.pose.left.y, cat.pose.rightPaw.y) > 0.15 {
+            // Use the rig's actual paw transforms so a swat can miss.
+            let bones = cat.pose.skeleton()
+            for paw in [Part.pawL, .pawR] {
+                let tip = point(bones[paw.rawValue], .zero)
+                let q = feet + XY(tip.x, tip.y * cos(0.185) - tip.z * sin(0.185)) * 40
+                if tip.y > 0.66 && min(length(q - nose), length(q - position)) < 57 { alarm = true }
+            }
+        }
+
+        if let choice = command {
+            command = nil
+            side = feet.x > bounds.x * 0.5 ? -1 : 1
+            destination = position
+            let crossing = length(bounds) / 148 + 2
+            start(choice, choice == .visit || choice == .circle ? max(9, crossing) : 5)
+            if choice == .surface || choice == .rest { duration = max(5, bounds.y / 88 + 2) }
+            interest = 4
+            refractory = 1.1
+        } else if alarm && !nap && refractory <= 0 && (length(nose - feet) < 154 || length(delta) < 152) {
+            side = delta.x > 0 ? 1 : -1
+            if abs(inside(position + XY(side * 144, 0)).x - position.x) < 70 { side = -side }
+            destination = inside(position + XY(side * 209, 107))
+            start(.flee, 1.32)
+            refractory = 3.5
+        } else if toy && watchedToy != cat.playID && activity != .flee {
+            watchedToy = cat.playID
+            start(.toy, 4.6)
+        } else if near, let trick = cat.antic, heardAntic != cat.playID, activity != .flee, cat.elapsed > 0.64 {
+            heardAntic = cat.playID
+            switch trick {
+            case .wet, .dig:
+                let x: Float = trick == .wet ? 39 : -39
+                destination = inside(feet + XY(x + side * 64, 50))
+                start(.inspect, 3)
+            case .wink, .chirp, .back:
+                destination = position
+                start(.display, 2.6)
+            case .dream, .nod:
+                start(.doze, 4.7)
+            case .crab, .tail, .tumble: start(.circle, 4.1)
+            case .peek, .tiptoe, .headbutt: start(.tease, 3.6)
+            default: break
+            }
+        } else if nap && near && courting && !resting {
+            start(.doze, 7)
+        } else if pointerNearby && !courting && interest <= 0 && activity != .flee && !resting {
+            interest = 15
+            destination = inside(cursor + XY(cursor.x < position.x ? 76 : -76, 24))
+            start(.inspect, 2.4)
+        } else if age >= duration {
+            if activity == .flee {
+                destination = position
+                start(.display, 1.8)
+            } else if activity == .visit && near {
+                start([Activity.circle, .tease, .shadow].randomElement()!, 4)
+            } else if activity == .surface || activity == .inspect {
+                destination = position
+                start(.drift, 2.5)
+            } else if nextVisit <= 0 {
+                side = feet.x > bounds.x * 0.5 ? -1 : 1
+                start(nap ? .doze : .visit, 8)
+            } else {
+                destination = XY(Float.random(in: low.x...high.x), Float.random(in: low.y...high.y))
+                let next = [Activity.cruise, .surface, .cruise, .rest, .shadow, .cruise, .drift].randomElement()!
+                if next == .drift { destination = position }
+                start(next, Float.random(in: 3.5...7.5))
+            }
+        }
+
+        var goal = destination
+        var speed: Float = 112
+        var face: Float?
+        switch activity {
+        case .surface:
+            goal.y = high.y - 5
+            speed = 145
+        case .rest:
+            goal.y = low.y + 5
+            speed = 103
+        case .drift: speed = 25
+        case .visit, .tease, .shadow, .doze, .circle:
+            if feet.x + side * 115 < low.x || feet.x + side * 115 > high.x {
+                side = feet.x > bounds.x * 0.5 ? -1 : 1
+            }
+            speed = 158
+            let wave = sin(age * 1.86)
+            if activity == .doze {
+                goal = feet + XY(side * 131, 61)
+                speed = 87
+            } else if activity == .tease {
+                goal = feet + XY(side * (138 + 45 * wave), 91 + 32 * wave)
+                speed = 212
+            } else if activity == .circle {
+                goal = feet + XY(side * 164 * cos(age * 1.57), 135 + 52 * abs(sin(age * 1.57)))
+            } else if activity == .shadow {
+                goal = feet + XY(side * 179, 122 + 21 * wave)
+            } else {
+                goal = feet + XY(side * (108 + 10 * wave), 92 + 15 * cos(age * 1.9))
+            }
+            if length(goal - position) < 77 && activity != .circle { face = feet.x }
+        case .toy:
+            if toy {
+                let prop = feet + XY(cat.pose.prop.x, cat.pose.prop.y) * 40
+                goal = prop + XY(side * 82, 57)
+                face = prop.x
+            } else {
+                goal = feet + XY(side * 139, 135)
+            }
+        case .flee: speed = 326
+        case .inspect: face = interest > 12 ? cursor.x : feet.x
+        case .display: face = near ? feet.x : cursor.x
+        case .cruise: break
+        }
+        let t = pose.time
+        goal += XY(4 * sin(t * 1.37), 5 * cos(t * 1.81)) * (resting ? 0.22 : 1)
+        let gap = inside(goal) - position
+        let distance = length(gap)
+        let dx = (face ?? (position.x + gap.x)) - position.x
+        if abs(dx) > 22 { heading = dx > 0 ? -.pi : 0 }
+        let turn = heading - pose.yaw
+        let dart = activity == .flee
+        let angular = limit(turn * 6, -5.6, 5.6)
+        pose.yaw += angular * dt
+        let alignment = max(0.12, cos(heading - pose.yaw))
+        let desired = gap * (min(speed, distance * 2.6) / max(1, distance)) * (face == nil ? alignment : 1)
+        let push = desired - velocity
+        velocity += push * min(1, (dart ? 1160 : 437) * dt / max(1, length(push)))
+        velocity *= exp(-dt * 0.21)
+        let next = position + velocity * dt
+        position = inside(next)
+        if next.x != position.x { velocity.x = 0 }
+        if next.y != position.y { velocity.y = 0 }
+        let effort = limit(length(velocity) / 225 + abs(angular) * 0.056)
+        let spread: Float = activity == .display ? 1 : (activity == .tease ? 0.65 : 0)
+        let glide = 1 - exp(-dt * 5)
+        pose.bank += (angular * 0.15 - pose.bank) * glide
+        pose.effort += (effort - pose.effort) * glide
+        pose.spread += (spread - pose.spread) * glide
+        let pitch = limit(-0.06 - velocity.y * 0.003 - abs(velocity.x) * 0.0015, -0.39, 0.054)
+        pose.pitch += (pitch + 0.036 * sin(t * 1.8) - pose.pitch) * glide
+        let rate: Float = resting && distance < 18 ? 0.31 : 1
+        pose.phase = (pose.phase + dt * (2.85 * rate + 12 * pose.effort)).truncatingRemainder(
+            dividingBy: 200 * Float.pi)
+        pose.time = (pose.time + dt * rate).truncatingRemainder(dividingBy: 200 * Float.pi)
+        pose.breath = 0.48 + 0.4 * sin(t * 5.1)
+        if activity == .surface && distance < 19 { pose.breath += 1.3 * max(0, sin(t * 4)) }
+        let relative = position - feet
+        guard length(relative) < 270 && !nap else { return nil }
+        let focus = position + XY(-56 * cos(pose.yaw), -23 - 54 * pose.pitch)
+        return Encounter(
+            offset: focus - feet, rush: pose.effort, display: pose.spread, curious: courting || activity == .toy)
+    }
+}

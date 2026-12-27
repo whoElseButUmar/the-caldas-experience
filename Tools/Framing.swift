@@ -8,6 +8,31 @@ import AppKit
         }
         checkFace(r, Pose(yaw: 0.493, turn: -0.405, pitch: -0.057, tilt: 0.394))
         checkYawn(r)
+        let fish = try FinRenderer(device: r.gpu)
+        var fishCount = 0
+        for i in 0..<360 {
+            let t = Float(i) / 30
+            let p = FinPose(
+                time: t, phase: 11 * t, effort: 0.5 + 0.5 * sin(5 * t), yaw: -1.57 + 1.57 * cos(2 * t),
+                pitch: -0.16 + 0.26 * sin(3 * t), bank: 0.85 * sin(2 * t), spread: 0.5 + 0.5 * sin(4 * t))
+            let shot = fish.snapshot(p, width: 395, height: 319)
+            let bytes = shot.dataProvider!.data!
+            defer { withExtendedLifetime(bytes) {} }
+            let pixels = CFDataGetBytePtr(bytes)!
+            for y in 0..<shot.height {
+                let row = y * shot.bytesPerRow
+                for x in [0, shot.width - 1] {
+                    precondition(pixels[row + x * 4 + 3] == 0, "Fin edge hit at frame \(i)")
+                }
+            }
+            for x in 0..<shot.width {
+                for y in [0, shot.height - 1] {
+                    precondition(pixels[y * shot.bytesPerRow + x * 4 + 3] == 0, "Fin edge hit at frame \(i)")
+                }
+            }
+            fishCount += 1
+        }
+        print(fishCount, "fish frames without edge contact")
         var count = 0
         var clipped = 0
         func check(_ p: Pose, _ title: String) {

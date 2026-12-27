@@ -55,12 +55,8 @@ private final class MarkView: NSView {
                 c.translateBy(x: cos(a) * r, y: sin(a) * r + 8 * finish)
                 let s = (1 - finish) * CGFloat(4 + i % 3)
                 c.scaleBy(x: s, y: s)
-                let star = curve([
-                    0, 1, 0, 0.31, 0.28, 0, 0.85, 0, 0.28, 0, 0, -0.31, 0, -1, 0, -0.31, -0.28, 0, -0.85, 0, -0.28,
-                    0, 0, 0.31, 0, 1,
-                ])
-                c.paint(star, color(0xffefb5))
-                c.line(star, color(0xbf792d, 0.72), 0.14)
+                c.paint(oval(0, 0, 0.8, 0.8), color(0xf0faff, 0.45))
+                c.paint(oval(-0.12, 0.15, 0.34, 0.34), color(0xffffff, 0.92))
                 c.restoreGState()
             }
         } else {

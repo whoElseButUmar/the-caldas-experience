@@ -118,6 +118,19 @@ struct Wander {
     }
     var needsFrequentScan: Bool { onWindow || approach != nil || inFlight }
 
+    private var pursueAfter: Double = 0
+    mutating func notice(_ fish: Encounter?, now: Double) {
+        guard case .pause = phase, request == nil, approach == nil, now > pursueAfter,
+            napIn > 4, let fish, fish.curious, abs(fish.offset.x) > 125, fish.offset.y < 138
+        else { return }
+        let step = CGFloat(fish.offset.x) * 0.55 * scale
+        let goal = support.clamp(feet.x + step)
+        guard abs(goal - feet.x) > 44 * scale else { return }
+        pursueAfter = now + 10
+        walk(to: goal, speed: 119)
+        hunting = true
+    }
+
     mutating func ask(_ command: Request) { request = command }
 
     private mutating func begin(_ next: Phase, for seconds: CGFloat = 0) {

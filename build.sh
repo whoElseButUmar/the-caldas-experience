@@ -14,7 +14,7 @@ for arch in arm64 x86_64; do
     slices+=("$stage/$arch")
 done
 lipo -create "${slices[@]}" -output "$app/Contents/MacOS/$name"
-swiftc -D OFFLINE_RENDER Sources/Caldas/{Drawing,Dynamics,Antics,Motion,Wander,Model,Renderer,Rig}.swift Tools/Art.swift -o "$stage/art"
+swiftc -D OFFLINE_RENDER Sources/Caldas/{Drawing,Dynamics,Antics,Motion,Finnegan,Wander,Model,Renderer,Rig}.swift Tools/Art.swift -o "$stage/art"
 "$stage/art" "$stage"
 iconutil -c icns "$stage/Caldas.iconset" -o "$app/Contents/Resources/Caldas.icns"
 cp Tools/Info.plist "$app/Contents/"

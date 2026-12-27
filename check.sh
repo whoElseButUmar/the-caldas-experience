@@ -2,9 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build
-swiftc Sources/Caldas/{Dynamics,Antics,Motion,Wander,Rig,Model,Voice}.swift Tools/Checks.swift -o .build/checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,Voice}.swift Tools/Checks.swift -o .build/checks
 .build/checks
-swiftc Sources/Caldas/{Dynamics,Antics,Motion,Wander,Rig,Model,Drawing,Cleanup,CleanupArt,Desktop}.swift Tools/CleanupChecks.swift -o .build/cleanup-checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,Drawing,Cleanup,CleanupArt,Desktop}.swift Tools/CleanupChecks.swift -o .build/cleanup-checks
 .build/cleanup-checks
-swiftc Sources/Caldas/{Dynamics,Antics,Motion,Wander,Rig,Model,Ledges}.swift Tools/WanderChecks.swift -o .build/wander-checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,Ledges}.swift Tools/WanderChecks.swift -o .build/wander-checks
 .build/wander-checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model}.swift Tools/FinneganChecks.swift -o .build/finnegan-checks
+.build/finnegan-checks

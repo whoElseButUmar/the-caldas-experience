@@ -2,5 +2,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build
-swiftc -D OFFLINE_RENDER Sources/Caldas/{Dynamics,Antics,Motion,Wander,Rig,Model,Renderer}.swift Tools/Framing.swift -o .build/framing
+swiftc -D OFFLINE_RENDER Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,FinRenderer,Wander,Rig,Model,Renderer}.swift Tools/Framing.swift -o .build/framing
 .build/framing

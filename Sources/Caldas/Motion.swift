@@ -63,6 +63,10 @@ struct Motion {
     private var dynamics = Dynamics()
     private var biteOffset = V.zero
     var allowsMoreMesses = true
+    var encounter: Encounter?
+    private var watching: Float = 0
+    private var swipeTime: Float = 4
+    private var pawSide: Float = 1
     private var thanks: Float = 0
     mutating func cleanedUp() { thanks = 0.86 }
 
@@ -392,7 +396,8 @@ struct Motion {
         let canBite = pos.y > minY + 55 * units && pos.y < maxY + 27 * units && pos.x > minX && pos.x < maxX
         schedule(
             dt, interrupted: move || down || hold || reset || anchor || abs(wheel) > 0.1 || travel > 0.16,
-            reduced: reduced, canBite: canBite && !roaming, allowNew: route?.napAge == nil && route?.awake != true)
+            reduced: reduced, canBite: canBite && !roaming,
+            allowNew: route?.napAge == nil && route?.awake != true && encounter?.curious != true)
 
         if let napAge = route?.napAge {
             rest(&p, at: 6.5 + napAge)
@@ -510,6 +515,50 @@ struct Motion {
             } else if route.lookDown > 0 {
                 state = .looking
             }
+        }
+        swipeTime += dt
+        if let fish = encounter, !reduced, !down, !hold, !anchor, action == nil, antic == nil,
+            route?.napAge == nil, route?.airborne != true, route?.active != true || travel > 0.2,
+            eventTime >= eventDuration, p.lie < 0.15, p.wash < 0.1, p.yawn < 0.12, wake > 1.4
+        {
+            watching += dt
+            let x = fish.offset.x
+            let y = fish.offset.y - 67
+            let dir: Float = x < 0 ? -1 : 1
+            let focus = ease(watching * 4) * (1 - ease((length(fish.offset) - 175) / 100))
+            let still = focus * (1 - travel)
+            p.gaze = blend(p.gaze, V(limit(x * 0.002, -0.16, 0.16), limit(y * 0.003, -0.14, 0.15), 0), focus)
+            p.pitch += (limit(-y * 0.005, -0.43, 0.26) - p.pitch) * focus
+            p.yaw += (limit(x * 0.009, -0.88, 0.88) - p.yaw) * still
+            p.turn += limit(x * 0.005, -0.36, 0.36) * still
+            p.tilt += dir * (0.14 * sin(watching * 2.1) + 0.18 * fish.display) * still
+            p.pupil += focus * (0.11 + 0.21 * fish.rush)
+            p.tip += focus * 0.49 * sin(t * 8)
+            p.neckReach += 0.10 * still
+            if travel < 0.13 {
+                state = .looking
+                if fish.display > 0.44 {
+                    p.lid = max(p.lid, window(watching.truncatingRemainder(dividingBy: 2.4), 0.6, 1.35, 0.29))
+                    p.flick += 0.17 * sin(watching * 16)
+                } else if fish.rush > 0.63 {
+                    p.duck += 0.26 * still
+                    p.mouth = max(p.mouth, 0.21 * max(0, sin(26 * t)))
+                }
+                if watching > 0.48 && swipeTime > 2.7 && abs(x) < 86 && abs(y) < 32 && fish.curious {
+                    swipeTime = 0
+                    pawSide = dir
+                }
+                let reach = window(swipeTime, 0.04, 0.84, 0.27)
+                if reach > 0 {
+                    state = .reaching
+                    p.weight = -pawSide * reach * 0.52
+                    let paw = V(pawSide * 0.41, limit(1.25 + y / 65, 0.82, 1.44), 0.52) * reach
+                    if pawSide > 0 { p.rightPaw = paw } else { p.left = paw }
+                    p.mouth = max(p.mouth, reach * 0.23)
+                }
+            }
+        } else {
+            watching = 0
         }
         if thanks > 0 {
             thanks = max(0, thanks - dt)

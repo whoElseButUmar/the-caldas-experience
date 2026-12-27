@@ -1,6 +1,6 @@
 # The Caldas Experience
 
-Meet Caldas, a 3D Ragdoll kitten who explores your desktop, jumps onto windows and naps by the Dock. Everything from his coat to his purr is generated on your Mac with Swift and Metal.
+Caldas is a Ragdoll kitten who explores your desktop, jumps onto windows and naps by the Dock. Finnegan, a blue and red betta, swims over to see what he’s up to. Your Mac generates both 3D pets in Swift and Metal.
 
 <img src="docs/caldas.jpg" width="420" alt="Caldas, a cream Ragdoll kitten with blue eyes and a tilted head">
 
@@ -19,6 +19,16 @@ You need a Mac with Metal support and macOS 13 Ventura or newer. The disk image 
 To remove it, choose **Quit The Caldas Experience** in the cat menu and move the app to the Trash. There is no background helper or login item.
 
 Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over** to watch him flop onto his side. Hold Option and move the pointer slowly across his cheeks to pet him.
+
+## Meet Finnegan
+
+<img src="docs/finnegan.jpg" width="540" alt="Finnegan with silver-blue scales and a flowing cobalt tail edged in red">
+
+Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fish with his eyes, tilt his head and lift a paw. If the paw comes close enough, Finnegan darts away. Try **Swim Around Caldas** or **Flare Fins** while Caldas is awake.
+
+Left alone, Finnegan cruises, hovers, takes breaks and visits Caldas. He can investigate a toy or a wet paw, startle at a sneeze or settle near the sleeping kitten. Each pet chooses what to do next based on movement, distance and what the other pet is doing.
+
+Finnegan swims across the same desktop as Caldas. There’s no tank window. Both pets let clicks through. Uncheck **Finnegan → Show Finnegan** to keep just Caldas. The app saves that choice. **Cat Size** scales both pets. Reduce Motion holds Finnegan still and disables his swimming commands.
 
 ## Let Caldas explore
 
@@ -94,6 +104,8 @@ Cat Sounds defaults to off. It adds a purr during petting and a short chirrup fo
 
 Swift creates the kitten and toys in memory. Metal draws them on a transparent panel. The renderer bends 260,334 strands across the kitten and yarn, draws reflections on the eyes and moves the eyelids independently of the pupils. The tail bends through 16 linked sections. The model uses no downloaded assets, photos or third-party libraries.
 
+Finnegan’s body bends into each turn. His small paired fins paddle as he hovers, while his tail beats harder as he accelerates. The model draws individual scale highlights and ripples along the fin rays. The motion takes cues from [a fish veterinarian’s observations of bettas at rest and in motion](https://cafishvet.com/betta/give-your-betta-a-break/). The backgrounds in the previews are only for display.
+
 Each leg has one continuous surface. The fur follows the bend from shoulder to wrist and from hip to ankle. The lower jaw pivots when Caldas opens his mouth. His tongue cups during a yawn and curls over his nose after a treat. When he washes, the tip follows the position of his raised paw.
 
 Springs give the ears, neck and lifted paws a little extra movement. His tail extends as he jumps. His front paws land first, then his hind legs bend to absorb the impact. The poses guide these movements, so Caldas keeps his balance.
@@ -117,15 +129,15 @@ The script compiles both architectures, renders the icon, enables App Sandbox an
 
 | Command | What it does |
 | --- | --- |
-| `./check.sh` | Checks window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
+| `./check.sh` | Checks fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
-| `./render-check.sh` | Renders test poses and checks framing and facial details. |
-| `./benchmark.sh` | Measures GPU time at 1216 × 672 after a warmup. It excludes CPU work and desktop compositing. |
+| `./render-check.sh` | Checks both pets for clipping and inspects Caldas’s face and jaw. |
+| `./benchmark.sh` | Measures Caldas’s GPU time at 1216 × 672 after a warmup. It excludes CPU work and desktop compositing. |
 | `./preview.sh` | Renders a silent 32-second movie and a slow-motion gait study in `.build`. The studio background appears only in the preview. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
 
 ## Resource use
 
-The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Hiding Caldas stops the animation timer and removes the scroll monitor. Display sleep pauses the companion too.
+The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. Turning Finnegan off releases his panel and renderer. Hiding both pets stops the timer and removes the scroll monitor. Display sleep pauses both pets.
 
 If performance drops, try **Cat Size → Tiny** or hide Caldas from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.

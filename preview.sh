@@ -2,5 +2,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build
-swiftc -D OFFLINE_RENDER -O -target "$(uname -m)-apple-macos13.0" Sources/Caldas/{Dynamics,Antics,Motion,Wander,Cleanup,CleanupArt,Drawing,Model,Rig,Renderer}.swift Tools/Preview.swift -o .build/preview
+swiftc -D OFFLINE_RENDER -O -target "$(uname -m)-apple-macos13.0" Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Cleanup,CleanupArt,Drawing,Model,Rig,Renderer}.swift Tools/Preview.swift -o .build/preview
 .build/preview "${1:-.build/Caldas.mp4}"

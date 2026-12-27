@@ -502,37 +502,28 @@ final class Model {
     }
 
     private func accessories() {
-        // A tiny spiral with a face. The desktop takes over when it lands.
-        surface(Part.poop.rawValue, 18, 100, 0) { u, v in
-            let angle = 6.283185 * (v * 2.82 + 0.077)
-            let a = u * 6.283185
-            let radial = V(cos(angle), 0, sin(angle))
-            let tip = ease((v - 0.802) / 0.198)
-            let n = cos(a) * radial + sin(a) * up
-            let center = radial * (0.179 * (1 - v)) + V(-0.069 * tip, 0.093 + 0.341 * v + 0.072 * tip, 0)
-            let radius = (0.115 - 0.029 * v) * (1 - tip)
-            return (center + n * radius, n, Coat(V(0.547, 0.308, 0.172)))
+        // Match the clumps visible in the desktop mark after landing.
+        for center in [
+            V(-0.104, 0.12, 0), V(0.115, 0.116, 0), V(0.01, 0.23, 0), V(-0.086, 0.316, 0), V(-0.03, 0.11, 0.12),
+        ] {
+            let r: Float = center.y > 0.3 ? 0.093 : 0.136
+            ellipsoid(.poop, center, V(1.13 * r, 0.82 * r, r), 0) { n, _ in
+                let fleck = sin(46 * n.x + 15 * n.z) * cos(39 * n.y - 16 * n.z)
+                return Coat(V(0.321, 0.185, 0.109) * (1 + 0.18 * fleck))
+            }
         }
-        solid(.poop, V(0, 0.157, 0), V(0.239, 0.149, 0.253), V(0.548, 0.312, 0.184))
-        for d: Float in [-1, 1] {
-            let eye = V(0.094 * d, 0.188, 0.246)
-            solid(.poop, eye, V(0.025, 0.033, 0.024), V(0.087, 0.041, 0.032))
-            solid(.poop, eye + V(-0.007, 0.014, 0.018), V(repeating: 0.008), white)
-            solid(.poop, V(0.15 * d, 0.146, 0.21), V(0.031, 0.015, 0.012), pink)
-        }
-        strand(.poop, V(-0.054, 0.154, 0.261), V(0, 0.097, 0.265), V(0.064, 0.167, 0.26), width: 0.011, color: dark)
         for side in [Part.scratchL, .scratchR] {
             for i: Float in [-1, 0, 1] {
                 let start = V(i * 0.079, 0.047 * cos(2 * i), 0)
                 let mid = start + V(-0.015, -0.493, 0)
                 let end = start + V(-0.159, -1.056 + 0.095 * i * i, 0)
-                strand(side, start, mid, end, width: 0.024, color: V(0.308, 0.329, 0.388), mat: 3)
+                strand(side, start, mid, end, width: 0.014, color: V(0.148, 0.329, 0.388), mat: 3)
                 let highlight = V(0.011, 0, 0.014)
                 strand(
-                    side, start + highlight, mid + highlight, end + highlight, width: 0.018, color: white, mat: 3)
+                    side, start + highlight, mid + highlight, end + highlight, width: 0.009, color: white, mat: 3)
             }
         }
-        let coral = V(0.96, 0.317, 0.271)
+        let coral = V(0.68, 0.249, 0.224)
         ellipsoid(.ball, .zero, V(repeating: 0.225), 1600) { n, _ in
             let a = sin(n.x * 34 + 7 * n.y)
             let b = cos(n.z * 44 + 9 * n.x)
@@ -549,14 +540,28 @@ final class Model {
             color: coral)
         for dir: Float in [-1, 1] {
             let wing: Part = dir > 0 ? .butterflyR : .butterflyL
-            solid(wing, V(dir * 0.14, 0.084, 0), V(0.155, 0.13, 0.031), V(0.13, 0.272, 0.39))
-            solid(wing, V(dir * 0.139, 0.08, 0.015), V(0.124, 0.101, 0.025), V(0.201, 0.839, 0.97))
-            solid(wing, V(dir * 0.113, -0.07, 0), V(0.103, 0.105, 0.02), V(0.229, 0.592, 0.842))
-            solid(wing, V(dir * 0.186, 0.133, 0.038), V(repeating: 0.024), white)
+            for upper in [true, false] {
+                surface(wing.rawValue, 44, 24, 0) { u, v in
+                    let a = u * 6.283185
+                    let ray = V(dir * cos(a), sin(a), 0)
+                    let c = upper ? V(dir * 0.148, 0.097, 0) : V(dir * 0.113, -0.074, 0)
+                    let span: Float = upper ? 0.153 : 0.112
+                    let radius = span * v * (1 + 0.044 * cos(13 * a) + 0.085 * sin(3 * a))
+                    let pt = c + radius * ray + V(0, 0, 0.024 * (1 - v * v))
+                    let vein = abs(sin(26 * atan2(pt.y, abs(pt.x) + 0.001)))
+                    let tint = blend(V(0.03, 0.19, 0.41), V(0.25, 0.71, 0.96), vein * 0.69 + 0.21 * cos(a * 3))
+                    var ink = blend(tint, dark, ease((v - 0.68) * 6))
+                    if v > 0.79 && v < 0.9 && cos(13 * a) > 0.68 { ink = biscuit }
+                    return (pt, norm(front + ray * v * 0.33), Coat(ink))
+                }
+            }
             strand(wing, .zero, V(dir * 0.029, 0.2, 0.053), V(dir * 0.094, 0.222, 0), width: 0.011, color: dark)
         }
         solid(.light, .zero, V(repeating: 0.095), V(1, 0.06, 0.02), 5)
-        solid(.treat, .zero, V(0.182, 0.091, 0.067), V(0.949, 0.54, 0.22))
+        ellipsoid(.treat, .zero, V(0.182, 0.091, 0.067), 0) { n, _ in
+            let crumb = 0.5 + 0.4 * cos(31 * n.x + 39 * n.y) * sin(22 * n.z)
+            return Coat(blend(V(0.56, 0.28, 0.095), V(1, 0.73, 0.38), crumb))
+        }
         solid(.treat, V(0.175, 0, 0), V(0.061, 0.099, 0.039), V(0.84, 0.32, 0.12))
         solid(.treat, V(-0.084, 0.02, 0.057), V(repeating: 0.016), dark)
         strand(.feather, V(0, -0.34, 0), V(0.094, 0.19, 0), V(-0.027, 0.44, 0), width: 0.017, color: biscuit)
@@ -565,8 +570,8 @@ final class Model {
             for d: Float in [-1, 1] {
                 strand(
                     .feather, V(0.03, a * 0.51 - 0.16, 0), V(d * 0.13, a * 0.51 - 0.09, 0),
-                    V(d * 0.135 * sin(3 * a + 0.34), a * 0.51 + 0.04, 0), width: 0.022,
-                    color: blend(V(0.24, 0.65, 0.657), V(0.98, 0.642, 0.12), a))
+                    V(d * (0.129 + 0.011 * cos(87 * a)) * sin(3 * a + 0.34), a * 0.51 + 0.04, 0), width: 0.011,
+                    color: blend(V(0.23, 0.16, 0.11), biscuit, 0.48 + 0.41 * cos(24 * a)))
             }
         }
     }
