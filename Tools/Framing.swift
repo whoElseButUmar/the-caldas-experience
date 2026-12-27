@@ -7,6 +7,9 @@ import AppKit
             checkFace(r, Pose(yaw: yaw, pitch: -0.16, tilt: yaw * 0.34))
         }
         checkFace(r, Pose(yaw: 0.493, turn: -0.405, pitch: -0.057, tilt: 0.394))
+        var amelia = Pose(pitch: -0.16)
+        amelia.amelia = true
+        checkFace(r, amelia)
         checkYawn(r)
         let fish = try FinRenderer(device: r.gpu)
         checkDetail(r, fish)
@@ -223,6 +226,24 @@ import AppKit
         let nose = brightness(V(0, -0.215, 0.723))
         let lip = brightness(V(0, -0.314, 0.598))
         print("Face yaw \(pose.yaw), muzzle \(muzzle), nose \(nose), lip \(lip)")
+        if pose.yaw == 0 {
+            // Measure the old diagonal bands on the side without the bow.
+            // Subtract neighboring rows to cancel the broad lighting gradient.
+            var signal = SIMD2<Float>.zero
+            for i in 22...41 {
+                for j in 18...39 {
+                    let x = -Float(i) / 100
+                    let y = Float(j) / 100
+                    func sample(_ h: Float) -> Float { Float(brightness(V(x, h, 0.4))) }
+                    let contrast = sample(y) - 0.5 * (sample(y - 0.05) + sample(y + 0.05))
+                    let phase = pose.amelia ? 59 * y + 27 * x : 62 * y + 43 * x
+                    signal += SIMD2(sin(phase), cos(phase)) * contrast
+                }
+            }
+            let strength = hypot(signal.x, signal.y) / (20 * 22)
+            print("Forehead band strength", pose.amelia ? "Amélia" : "Caldas", strength)
+            precondition(strength < 1.8, "Repeating stripes in facial fur")
+        }
         precondition(nose + 68 < muzzle && lip + 22 < muzzle)
         // A second dark line below the lip makes the mouth appear to flicker.
         let chin = brightness(V(0, -0.49, 0.448))

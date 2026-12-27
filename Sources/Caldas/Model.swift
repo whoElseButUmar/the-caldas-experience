@@ -90,6 +90,30 @@ final class Model {
         let chin = 0.071 * ease((-p.y - 0.279) * 8.7) * forward
         return p + up * (crown - muzzle) + front * (chin - 0.042 * snout)
     }
+    // Nearby hairs share a direction, but each patch of fur has its own
+    // tilt. Sample in head space once when the coat is built.
+    private static func tuftNoise(_ p: V) -> V {
+        let cell = floor(p)
+        let f = p - cell
+        let w = f * f * (3 - 2 * f)
+        func corner(_ x: Int, _ y: Int, _ z: Int) -> V {
+            let i = UInt32(truncatingIfNeeded: Int(cell.x) + x)
+            let j = UInt32(truncatingIfNeeded: Int(cell.y) + y)
+            let k = UInt32(truncatingIfNeeded: Int(cell.z) + z)
+            var h = (i &* 73_856_093) ^ (j &* 19_349_663) ^ (k &* 83_492_791) ^ 0x9e37_79b9
+            h = (h ^ (h >> 16)) &* 0x7feb_352d
+            h = (h ^ (h >> 15)) &* 0x846c_a68b
+            h ^= h >> 16
+            return V(Float(h & 255), Float((h >> 8) & 255), Float((h >> 16) & 255)) / 127.5 - 1
+        }
+        func slice(_ z: Int) -> V {
+            let low = blend(corner(0, 0, z), corner(1, 0, z), w.x)
+            let high = blend(corner(0, 1, z), corner(1, 1, z), w.x)
+            return blend(low, high, w.y)
+        }
+        return blend(slice(0), slice(1), w.z)
+    }
+
     private func surface(
         _ bone: Int, _ segments: Int, _ rows: Int, _ amount: Int,
         material: Float = 0, _ fn: (Float, Float) -> (V, V, Coat)
@@ -123,9 +147,16 @@ final class Model {
             let (p, n, d) = fn(u, v)
             if d.length < 0.001 { continue }
             let undercoat = random() < (facialCoat ? 0.33 : 0.222)
-            let tuft = V(
-                sin(p.y * 28 + p.x * 21 + sin(p.z * 27)), cos(p.z * 23 + p.x * 19), sin(p.y * 27 - p.z * 14))
-            let tuft2 = V(sin(p.z * 70 + p.x * 26), sin(p.y * 62 + p.x * 43), cos(p.x * 52 - p.z * 33))
+            let tuft: V
+            let tuft2: V
+            if facialCoat {
+                tuft = Self.tuftNoise(p * 13)
+                tuft2 = Self.tuftNoise(p * 39 + V(2.1, 5.7, 8.2))
+            } else {
+                tuft = V(
+                    sin(p.y * 28 + p.x * 21 + sin(p.z * 27)), cos(p.z * 23 + p.x * 19), sin(p.y * 27 - p.z * 14))
+                tuft2 = V(sin(p.z * 70 + p.x * 26), sin(p.y * 62 + p.x * 43), cos(p.x * 52 - p.z * 33))
+            }
             let frizz = V(jitter(), jitter(), jitter())
             let tangent = d.comb - dot(d.comb, n) * n
             let flyaway = random() < 0.009
@@ -280,8 +311,8 @@ final class Model {
         col = blend(col, V(0.287, 0.283, 0.292), mask * bridge * 0.98)
         let ridge = spot(x * 12, (y + 0.139) * 24)
         col = blend(col, V(0.528, 0.471, 0.404), mask * ridge * 0.94)
-        let temple = bell(stripe * 57) + 0.45 * bell((stripe + 0.134) * 34)
-        col = blend(col, V(0.313, 0.24, 0.211), mask * temple * spot((x - 0.371) * 8, y * 8) * 0.527)
+        let temple = bell(stripe * 24)
+        col = blend(col, V(0.313, 0.24, 0.211), mask * temple * spot((x - 0.371) * 8, y * 8) * 0.28)
         // A broken cream crescent follows the lower rim and rises beside the nose.
         let border = bell((rim - 1.203 + wave * 2) * 4.54)
         let crescent = max(ease((-lidY + 0.06) * 1.41), ease((-lidX - 0.14) * 1.76))
@@ -296,12 +327,6 @@ final class Model {
         let mouth = spot(5.3 * x, lip * 103)
         col = blend(col, V(0.354, 0.231, 0.202), mask * (split + 0.816 * mouth))
         col = blend(col, V(0.657, 0.397, 0.365), mask * spot(10.2 * x, (y + 0.299) * 45) * 0.615)
-        for row in 0...2 {
-            let k = Float(row)
-            let groove = bell((y + 0.184 + 0.025 * k + 0.084 * x) * 123)
-            col = blend(
-                col, V(0.375, 0.333, 0.289), groove * 0.65 * spot((x - 0.158) * 13, (y + 0.227) * 14) * mask)
-        }
         let mane = ease((x - 0.28) * 3.76) * ease((0.295 - y) * 4.1)
         let crown = ease((y - 0.11) * 2.45)
         let back = 1 - ease((s.z + 0.23) * 0.98)
@@ -310,7 +335,7 @@ final class Model {
         let arch = ease((y + 0.038) * 7)
         let down = 0.36 + ease((-y - 0.08) * 4.31) * 0.94
         var flow = V(
-            p.x * 2.07, arch * (1.01 - mane) - down + 0.12 * sin(x * 10) + 0.16 * sin(24 * y + 16 * x) * mane,
+            p.x * 2.07, arch * (1.01 - mane) - down + 0.12 * sin(x * 10) + 0.055 * mane * s.z,
             -1.19 - 0.56 * mane)
         let bridgeFlow = V(0.213 * side, 0.98, -0.12)
         flow = blend(flow, bridgeFlow, bridge)
@@ -359,9 +384,10 @@ final class Model {
             for j in 0...4 {
                 let f = Float(j)
                 strand(
-                    .head, V(d * 0.307, 0.247, 0.409), V(d * 0.389, 0.424, 0.54),
+                    .head, V(d * (0.285 + 0.017 * f), 0.263 - 0.013 * f, 0.409),
+                    V(d * (0.369 + 0.018 * f), 0.443 - 0.017 * f, 0.54),
                     V(d * (0.503 + 0.056 * f), 0.565 - f * 0.043, 0.48 + 0.051 * jitter()), width: 0.00075,
-                    color: biscuit, mat: 3)
+                    color: cream, mat: 3)
             }
         }
         ellipsoid(.chin, .zero, V(0.201, 0.109, 0.143), 1830) { _, _ in Coat(cream, 0.061) }

@@ -37,13 +37,13 @@ private let shader = """
             if (b==3 && v.normal.w<1.5 && (fur || root.z<0.73)) {
                 float y=root.y, x=abs(root.x+0.012*sin(12*y));
                 float blaze=0.046+0.053*smoothstep(0.04,0.47,y)+0.156*smoothstep(0.02,0.3,-y);
-                float edge=x-blaze+0.009*sin(57*y+13*x);
+                float edge=x-blaze;
                 float patch=smoothstep(-0.025,0.05,edge)*smoothstep(-0.28,0.098,y+0.064*sin(x*5));
                 patch*=smoothstep(-0.33,0.24,root.z)*(1-smoothstep(0.34,0.64,x));
                 float brow=bell((x-0.237)*5.5)*bell((y-0.055)*6);
                 float3 peach=mix(float3(0.988,0.828,0.726),float3(0.857,0.644,0.542),brow);
                 float3 dye=mix(float3(1.014,0.985,0.959),peach,patch);
-                float variation=fur ? 0.094*v.strand.w+0.059*sin(root.y*59+root.x*27) : 0.0;
+                float variation=fur ? 0.074*v.strand.w : 0.0;
                 float preserve=1.0-smoothstep(-0.326,-0.234,y);
                 rgb=mix(dye*(1.0+variation),rgb,preserve*smoothstep(0.46,0.61,root.z));
             } else if (b==3 && v.normal.w==4) {
