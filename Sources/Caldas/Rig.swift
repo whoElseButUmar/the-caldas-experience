@@ -31,6 +31,8 @@ struct Pose {
     var breath: Float = 0, duck: Float = 0, lie: Float = 0, curl: Float = 0, stretch: Float = 0
     var boxing: Float = 0, roll: Float = 0, wag: Float = 0, swirl: Float = 0, tailDrag: Float = 0
     var wash: Float = 0, mouth: Float = 0, lick: Float = 0
+    var yawn: Float = 0, scoop: Float = 0, sweep: Float = 0
+    var toeWash: Float = 0, furWash: Float = 0
     var left = V.zero, rightPaw = V.zero
     var toy: Play? = nil, prop = V.zero, spin: Float = 0, propSize: Float = 1
 
@@ -59,6 +61,39 @@ struct Pose {
         return position(pivot) * rotation(jawAngle, right) * position(-pivot)
     }
     var bitePoint: V { blend(V(0, -0.317, 0.609), point(jawHinge, V(0, -0.328, 0.609)), 0.5) }
+
+    // The four columns describe the tongue from root to tip in head coordinates.
+    // Resolve contact after the paws and the head have settled for this frame.
+    private func tongueCurve(_ bones: [M]) -> M {
+        let gape = jawAngle / 0.492
+        let root = V(0, -0.322 - 0.124 * gape, 0.47)
+        let reach = limit(lick)
+        let contact = limit(max(furWash, max(wash, toeWash)))
+        let curl = limit(scoop) * (1 - contact)
+        let lift = yawn * (1 - reach)
+        var tip = V(0.009 * lift, -0.316 - 0.149 * gape + 0.026 * lift, 0.534 + 0.077 * gape + 0.092 * lift)
+        var goal = V(sweep, -0.375 + 0.184 * curl, 0.793 - 0.067 * curl)
+        if contact > 0.001 {
+            var stroke = V(sweep, -0.435 + 0.115 * scoop, 0.798 - 0.057 * scoop)
+            if max(wash, toeWash) > 0.001 {
+                let paw = toeWash > wash ? Part.footL : .pawL
+                let center = point(bones[Part.head.rawValue].inverse, point(bones[paw.rawValue], .zero))
+                let normal = norm(root - center)
+                let slide = V(0, scoop - 0.5, 0) * 0.135
+                let surface = center + 0.16 * normal + slide - normal * dot(normal, slide)
+                let delta = surface - root
+                let target = root + norm(delta) * min(0.41, length(delta))
+                stroke = blend(stroke, target, max(wash, toeWash))
+            }
+            goal = blend(goal, stroke, contact)
+        }
+        tip = blend(tip, goal, reach)
+        let base = root + V(0, -0.014 * gape + 0.018 * lift, 0.064 + 0.055 * reach)
+        var bend = blend(base, tip, 0.55)
+        bend.y -= 0.08 * lift + reach * (0.038 + 0.102 * curl)
+        bend.z += 0.102 * curl * reach
+        return M(columns: (Q(root, 1), Q(base, 1), Q(bend, 1), Q(tip, 1)))
+    }
 
     var moving: Float { ease(run / 0.265) }
     var gallop: Float { ease((run - 0.646) / 0.354) }
@@ -121,6 +156,8 @@ struct Pose {
         let rolling = ease(abs(roll) * 1.9)
         let stream = ease((run - 0.32) / 0.66)
         let lower = stream + (1 - stream) * (0.19 * abs(bend) + 0.081 * (1 - cos(t * 1.68)))
+        // Extend the tail behind the hips as a counterweight before lift-off.
+        let counterbalance = ease(1.54 * jump + 0.83 * crouchRear)
         let drift = tailDrag - 0.25 * bend
         let hook = 0.5 + 0.13 * sin(t * 1.87) + 0.12 * tip
         var lifted = base
@@ -147,6 +184,7 @@ struct Pose {
                     (0.57 + 0.22 * sway + tailDrag) * u, 1.237 * u + 0.277 * sin(u * 4.1) + flick,
                     -0.817 * u + 0.29 * sin(u * 5))
             var end = blend(relaxed, blend(high, chase, lower), moving)
+            end = blend(end, chase, counterbalance)
             // Swing out to the side while lowering, so the upright and
             // curled paths never cancel halfway through sitting down.
             let sweep = 4 * rest * (1 - rest)
@@ -238,9 +276,6 @@ struct Pose {
             put(.mouth, head * position(cavity) * rotation(0.33 * gape, right) * scale(V(1, gape, 1)))
         }
         put(.chin, head * jawHinge * position(V(0, -0.383, 0.419 + 0.053 * gape)))
-        if mouth + lick > 0.035 {
-            put(.tongue, head * position(V(0, -0.324 - 0.114 * gape, 0.488 - 0.009 * gape)))
-        }
         for i in 0...1 {
             let l = i == 0
             let d: Float = l ? -1 : 1
@@ -264,7 +299,7 @@ struct Pose {
             paw += pendulum * (0.83 * jump + 0.27 * ease(step.y * 4))
             paw += V(d * 0.124, 0, -0.099 * d) * flank
             if l {
-                let lickTarget = V(-0.219, neck.y - 0.429, neck.z + 0.613)
+                let lickTarget = V(-0.195 + 0.11 * sweep, neck.y - 0.613 + 0.024 * scoop, neck.z + 0.596)
                 paw = blend(paw, lickTarget, wash)
             }
             // The shoulder blade slides across the ribs before the paw lands.
@@ -314,6 +349,7 @@ struct Pose {
                 * rotation((0.655 + 0.472 * bound) * rear.fold - 0.17 * rear.swing - 1.27 * kick.y, right)
             put(l ? .footL : .footR, foot)
         }
+        if mouth + lick > 0.01 { put(.tongue, tongueCurve(bones)) }
         var last = hips + V(0.1, 0.102, -0.334)
         let chain = tailJoints.isEmpty ? tailGuide(from: last) : tailJoints
         for j in 0..<tailCount {

@@ -31,7 +31,7 @@ struct Dynamics {
             lastYaw = heading
         }
         let fall = (p.jump - lastHeight) / dt
-        let impact = limit((fall - vertical) * 0.32) * ease(1 - p.jump * 4)
+        let impact = limit((min(fall, 0) - min(vertical, 0)) * 0.32) * ease(1 - p.jump * 4)
         let acceleration = limit((current - speed) / (dt * 66), -1, 1)
         let turn = limit(angleDifference(heading, lastYaw) / dt, -10, 10)
         let pitch = limit((p.pitch - lastPitch) / dt, -7, 7)

@@ -22,6 +22,10 @@ struct WanderStep {
     var flight: Float?
     var crouch: Float = 0
     var impact: Float = 0
+    var hindImpact: Float = 0
+    var vertical: Float = 0
+    var effort: Float = 0
+    var forward: Float = 0
     var lookDown: Float = 0
     var stalk: Float = 0
     var stretch: Float = 0
@@ -56,26 +60,17 @@ struct WanderStep {
         }
         guard let u = flight else { return }
         let arc = 4 * u * (1 - u)
-        let launch = window(u, 0, 0.52, 0.17)
-        let reach = window(u, 0.49, 1, 0.17)
         p.sit = 0
         p.run = 0
         p.poise = 0
         p.yaw = direction * 1.37
         p.turn = 0
-        p.pitch = -0.24 * launch + 0.25 * reach + 0.18 * impact
+        p.pitch = -0.29 * vertical * arc + 0.16 * impact
         p.duck = crouch * 0.96 + impact * 0.88
-        p.crouchRear = crouch * 0.67 + impact * 0.43
-        p.jump = 0.63 * arc
-        p.leapPitch = -0.23 * launch + 0.18 * reach
+        p.crouchRear = crouch * 0.67 + hindImpact * 0.49
+        p.jump = (0.36 + 0.28 * effort) * arc
         p.airborne = ease(arc * 3)
-        p.arch = arc * 0.54
-        p.ear = arc * 0.46
-        p.left = V(-0.04, 0.42 * launch, 0.36 * reach)
-        p.rightPaw = V(0.04, 0.34 * launch, 0.28 * reach)
-        p.backL = V(0, 0.27 * reach, -0.31 * launch)
-        p.backR = V(0, 0.22 * reach, -0.24 * launch)
-        p.tailDrag = -0.94 * arc
+        p.flightPose(u, vertical: vertical, forward: forward, lead: direction, power: effort)
         p.pupil = 0.48
         p.lid = impact * 0.34
     }
@@ -364,8 +359,21 @@ struct Wander {
             feet.y = leap.start.y + (leap.end.y - leap.start.y) * u + leap.rise * u * (1 - u)
             step.flight = Float(u)
             step.awake = true
-            if leap.windup > 0 { step.crouch = window(Float(age), 0.04, Float(leap.windup) + 0.06, 0.105) }
-            step.impact = window(Float(landed), -0.045, 0.27, 0.096)
+            let dy = leap.end.y - leap.start.y
+            let duration = leap.duration * s
+            let takeoff = Float((leap.rise + dy) / duration)
+            let arrival = Float((leap.rise - dy) / duration)
+            let force = limit(arrival / 1380, 0.42, 1)
+            step.forward = limit(Float(abs(leap.end.x - leap.start.x) / duration) / 370, 0.29, 1)
+            step.effort = limit(max(takeoff, arrival) / 1240, 0.51, 1)
+            step.vertical = limit((takeoff - (takeoff + arrival) * Float(u)) / 950, -1, 1)
+            if leap.windup > 0 {
+                step.crouch =
+                    window(Float(age), 0.04, Float(leap.windup) + 0.03, 0.11)
+                    * limit(takeoff / 1240, 0.48, 1)
+            }
+            step.impact = force * window(Float(landed), -0.032, 0.24, 0.084)
+            step.hindImpact = force * window(Float(landed), 0.018, 0.287, 0.103)
             if landed >= 0 {
                 support = leap.perch
                 if landed > 0.29 {

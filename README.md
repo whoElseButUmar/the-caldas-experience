@@ -94,9 +94,9 @@ Cat Sounds defaults to off. It adds a purr during petting and a short chirrup fo
 
 Swift creates the kitten and toys in memory. Metal draws them on a transparent panel. The renderer bends 260,334 strands across the kitten and yarn, draws reflections on the eyes and moves the eyelids independently of the pupils. The tail bends through 16 linked sections. The model uses no downloaded assets, photos or third-party libraries.
 
-Each leg has one continuous surface. The fur follows the bend from shoulder to wrist and from hip to ankle. The lower jaw pivots when Caldas opens his mouth. His tongue curls toward his nose for a lick and reaches down when he washes.
+Each leg has one continuous surface. The fur follows the bend from shoulder to wrist and from hip to ankle. The lower jaw pivots when Caldas opens his mouth. His tongue cups during a yawn and curls over his nose after a treat. When he washes, the tip follows the position of his raised paw.
 
-Springs give the ears, neck and lifted paws a little extra movement. His shoulders dip on landing, and the tail follows a turn before settling. The poses guide these movements, so Caldas keeps his balance.
+Springs give the ears, neck and lifted paws a little extra movement. His tail extends as he jumps. His front paws land first, then his hind legs bend to absorb the impact. The poses guide these movements, so Caldas keeps his balance.
 
 At a walk, the shoulder blades slide under the coat and the hind paws land close to the tracks of the front paws. Caldas trots on diagonal pairs of paws. When he gallops, he lowers his tail, rounds his back to bring his legs together and stretches forward as he pushes off. The fur hangs longer over the belly and back legs and shifts as he lands.
 

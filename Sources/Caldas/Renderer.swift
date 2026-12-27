@@ -105,33 +105,36 @@ private let shader = """
         if (b==3 && v.normal.w<1.5 && u.expression.z>0.0 && v.pos.y < -0.304) {
             float3 face=v.pos.xyz;
             float corner=smoothstep(0.108,0.249,abs(face.x));
-            float jaw=smoothstep(0.304,0.332+0.106*corner,-face.y)*smoothstep(0.08,0.36,face.z);
+            float lip=smoothstep(0.304,0.332+0.106*corner,-face.y);
+            float jaw=lip*smoothstep(0.08,0.36,face.z);
             float angle=u.expression.z*jaw;
             float2 offset=face.yz-float2(-0.191,0.233);
             float2 swung=cos(angle)*offset+sin(angle)*float2(-offset.y,offset.x);
             p+=r*float3(0,swung-offset);
-            float gap=sin(3.14159*jaw)*smoothstep(0.0,0.22,u.expression.z)*(1.0-corner);
+            // Only the lip opens. The hinge also bends the fur under the chin.
+            float gap=sin(3.14159*lip)*smoothstep(0.36,0.51,face.z)
+                *smoothstep(0.0,0.22,u.expression.z)*(1.0-corner);
             p-=r*float3(0,0,0.107*gap);
             rgb=mix(rgb,float3(0.163,0.044,0.052),gap);
         }
-        if (!fur && b==6) {
-            // Curl the tip up for a nose lick, or across to the raised paw when washing.
-            float reach=u.movement.w, wash=u.movement.x;
-            float groom=max(wash,u.expression.w);
-            float s=v.pos.z, curl=reach*(1.0-groom);
-            float bend=smoothstep(0.367,1.0,s);
-            float angle=1.81*bend*curl-0.65*bend*groom;
-            float yawn=u.movement.z*(1.0-reach);
-            float sweep=0.051+0.061*wash-0.074*u.expression.w;
-            float extension=0.082+0.028*yawn+0.235*reach;
-            float3 path=float3(-s*s*reach*sweep,
-                               s*s*(0.151*curl-0.071*reach*groom)+0.012*sin(4*s),
-                               s*extension-0.119*s*s*s*curl);
-            float3 across=float3(0,cos(angle),-sin(angle));
-            path.y-=0.011*yawn*s;
-            float3 local=path+float3(v.pos.x*(1+0.297*yawn),0,0)+v.pos.y*across;
-            p=(m*float4(local,1)).xyz;
-            n=normalize(r*float3(t.x,t.y*across.y-t.z*across.z,t.y*across.z+t.z*across.y));
+        if (!fur && b==6 && m[3].w!=0) {
+            // Follow the curve with a moving cross section so the tip can
+            // roll up over the nose or flatten against a paw.
+            float s=v.pos.z;
+            float3 a=mix(m[0].xyz,m[1].xyz,s);
+            float3 mid=mix(m[1].xyz,m[2].xyz,s);
+            float3 end=mix(m[2].xyz,m[3].xyz,s);
+            float3 q=mix(a,mid,s), h=mix(mid,end,s);
+            float3 tangent=normalize(h-q);
+            float3 up=normalize(cross(tangent,float3(1,0,0)));
+            float3 side=cross(up,tangent);
+            float press=smoothstep(0.35,1.0,s)*u.movement.x*u.movement.w;
+            float width=1.0+0.25*u.expression.w+0.16*press;
+            float depth=(1.0-0.45*press)*smoothstep(0.0,0.115,u.expression.z);
+            float3 local=mix(q,h,s)+side*v.pos.x*width+up*v.pos.y*depth;
+            float4x4 head=bones[3];
+            p=(head*float4(local,1)).xyz;
+            n=normalize((head*float4(t.x*side+t.y*up+t.z*tangent,0)).xyz);
         }
         if(fur) {
             float3 flow = r*v.strand.xyz;
@@ -498,7 +501,8 @@ final class Renderer {
             Q(pose.gaze.x, pose.gaze.y, pose.pupil, pose.lid),
             Q(camera.halfWidth, camera.halfHeight, camera.tilt, camera.center),
             Q(pose.wind, (1 - 0.74 * pose.jump) * (1 - pose.airborne), Float(w), Float(h)),
-            Q(pose.wash, pose.jump, pose.mouth, pose.lick), Q(pose.wink, pose.pile, pose.jawAngle, pose.groom),
+            Q(max(pose.wash, max(pose.toeWash, pose.furWash)), pose.jump, pose.mouth, pose.lick),
+            Q(pose.wink, pose.pile, pose.jawAngle, pose.yawn),
             Q(arch, max(0, ridge), max(0, -ridge), lag),
         ]
         settings.withUnsafeBytes {

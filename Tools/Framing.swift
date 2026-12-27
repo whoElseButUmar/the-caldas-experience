@@ -7,6 +7,7 @@ import AppKit
             checkFace(r, Pose(yaw: yaw, pitch: -0.16, tilt: yaw * 0.34))
         }
         checkFace(r, Pose(yaw: 0.493, turn: -0.405, pitch: -0.057, tilt: 0.394))
+        checkYawn(r)
         var count = 0
         var clipped = 0
         func check(_ p: Pose, _ title: String) {
@@ -130,5 +131,35 @@ import AppKit
             precondition(brightness(V(sign * 0.236, 0.029, 0.514)) < 91)
         }
         withExtendedLifetime(data) {}
+    }
+
+    // Follow the underside of the chin through a wide yawn. Average each
+    // row across several hairs to ignore individual strand highlights.
+    private static func checkYawn(_ r: Renderer) {
+        var motion = Motion(spontaneous: false)
+        motion.play(.nap)
+        for i in 0...104 {
+            motion.update(
+                pointer: CGPoint(x: 655, y: 425), frame: CGRect(x: 0, y: 0, width: 1480, height: 900),
+                scale: 1, time: Double(i) / 60, reduced: false)
+            guard (50...86).contains(i), i % 4 == 2 else { continue }
+            let pose = motion.pose
+            let chin = point(pose.skeleton()[Part.chin.rawValue], .zero)
+            let camera = Camera(
+                halfWidth: 0.62, halfHeight: 0.62, tilt: 0.185,
+                center: chin.y * cos(0.185) - chin.z * sin(0.185))
+            let frame = r.snapshot(pose, width: 640, height: 640, camera: camera)
+            let data = frame.dataProvider!.data!
+            let pixels = CFDataGetBytePtr(data)!
+            let x = Int(320 * (1 + chin.x / camera.halfWidth))
+            var darkest = 255
+            for y in 351...425 {
+                var green = 0
+                for j in (x - 12)...(x + 12) { green += Int(pixels[y * frame.bytesPerRow + 4 * j + 1]) }
+                darkest = min(darkest, green / 25)
+            }
+            withExtendedLifetime(data) {}
+            precondition(darkest > 110, "Lip shading leaked under the open jaw")
+        }
     }
 }

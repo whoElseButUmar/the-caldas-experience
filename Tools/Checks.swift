@@ -2,7 +2,54 @@ import AppKit
 import simd
 
 @main struct Checks {
+    private static func checkGestures(at fps: Int) {
+        let area = CGRect(x: 0, y: 0, width: 1400, height: 850)
+        func sample(_ action: Play? = nil, _ antic: Antic? = nil) -> [Pose] {
+            var motion = Motion(spontaneous: false)
+            if let antic { motion.performAntic(antic) } else { motion.play(action) }
+            return (0..<(fps * 4)).map { i in
+                motion.update(
+                    pointer: CGPoint(x: 640, y: 420), frame: area, scale: 1,
+                    time: Double(i) / Double(fps), reduced: false)
+                return motion.pose
+            }
+        }
+        let nap = sample(.nap)
+        let jaw = nap.firstIndex { $0.mouth > 0.79 }!
+        let cup = nap.firstIndex { $0.yawn > 0.9 }!
+        let lick = nap.firstIndex { $0.lick > 0.8 }!
+        precondition(jaw < cup && cup < lick && nap[jaw].lid > 0.9)
+        precondition(nap[lick].mouth < 0.4 && nap.last!.jawAngle < 0.001)
+        for antic in [Antic.face, .toes] {
+            let strokes = sample(nil, antic)
+            var contacts = 0
+            var touching = false
+            for p in strokes {
+                if p.lick > 0.85 && !touching {
+                    let bones = p.skeleton()
+                    let tip = point(bones[Part.head.rawValue], point(bones[Part.tongue.rawValue], .zero))
+                    let paw = point(bones[(antic == .face ? Part.pawL : .footL).rawValue], .zero)
+                    precondition((0.09...0.215).contains(length(tip - paw)), "Grooming missed the paw")
+                    contacts += 1
+                    touching = true
+                }
+                if p.lick < 0.2 { touching = false }
+            }
+            precondition(contacts >= 2)
+        }
+        let jumps = sample(.jump)
+        let first = jumps.prefix(fps)
+        let second = jumps.dropFirst(fps)
+        precondition(first.filter { $0.jump > 0.1 }.count < second.filter { $0.jump > 0.1 }.count)
+        let touchdown = first.firstIndex { $0.jump > 0.53 }!
+        let landing = first[touchdown...]
+        let front = landing.indices.max { landing[$0].duck < landing[$1].duck }!
+        let hind = landing.indices.max { landing[$0].crouchRear < landing[$1].crouchRear }!
+        precondition(front < hind && jumps[front].jump < 0.1)
+    }
+
     static func main() throws {
+        for fps in [30, 60, 120] { checkGestures(at: fps) }
         let model = Model()
         precondition(model.elements.allSatisfy { $0 < UInt32(model.vertices.count) })
         precondition(MemoryLayout<Vertex>.stride == 64)

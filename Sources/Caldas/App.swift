@@ -252,6 +252,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             route?.active == true || desktop.cleaning || motion.idle < 0.64 || motion.pose.run > 0.01
             || motion.action != nil
             || motion.antic != nil || motion.state == .stretching
+            || motion.state == .yawning || motion.state == .washing || motion.state == .pouncing
         let process = ProcessInfo.processInfo
         let conserve =
             process.isLowPowerModeEnabled

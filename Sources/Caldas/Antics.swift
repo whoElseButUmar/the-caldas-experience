@@ -82,7 +82,7 @@ enum Antic: String, CaseIterable {
             q.ear = 0.37 * bite
             q.lid = 0.48 * bite
             q.tilt = d * 0.165 * sin(a * 8)
-            q.lick = beat(0.83, 0.967, 0.061)
+            q.noseLick((u - 0.821) / 0.169, side: d)
             q.gaze = V(-d * 0.076, -0.176, 0)
             q.pupil = 0.525
         case .scratch:
@@ -161,11 +161,9 @@ enum Antic: String, CaseIterable {
             q.run = 0.285 * sneak
             q.phase = 7 * a
             q.shift.x = d * (-0.39 + 0.71 * ease(u))
-            q.jump = 0.688 * arc(0.566, 0.81)
-            q.neckReach = 0.75
-            q.left = V(0, 0.22, 0.48) * q.jump
-            q.rightPaw = q.left
+            q.neckReach = 0.41
             q.pitch = 0.185
+            q.spring(seconds: a - 1.61, height: 0.69, forward: 1, lead: d)
             q.pupil = 0.53
         case .dig:
             q.sit = 0
@@ -177,18 +175,18 @@ enum Antic: String, CaseIterable {
             q.rightPaw = V(0, 0.233 * pulse(2.7, .pi), -0.418 * sin(17 * a))
         case .bath:
             let fold = beat(0.12, 0.89, 0.174)
-            let lick = pulse(1.89) * fold
+            q.furWash = fold
             q.yaw = -0.37
             q.groom = fold
             q.backR = V(0.46, 1.63, 0.392) * fold
             q.backL = V(-0.225, 0.089, 0.51) * fold
             q.rightPaw = V(0.269, 0, 0.19) * fold
             q.left = V(-0.21, 0, 0.075) * fold
-            q.pitch = fold * 1.055 + 0.227 * lick
+            q.pitch = fold * 1.04
             q.turn = -0.164 * fold
             q.lid = 0.87 * fold
-            q.lick = lick
-            q.mouth = 0.38 * lick
+            q.groomStroke(at: a - 0.89, rate: 1.74, strength: fold)
+            q.backR.y -= 0.067 * q.scoop
             q.tilt = -0.153 * fold
         case .ear:
             let scratch = beat(0.12, 0.89)
@@ -203,29 +201,37 @@ enum Antic: String, CaseIterable {
             let lift = beat(0.06, 0.912)
             q.yaw = 0.29
             q.groom = 0.476 * lift
-            q.pitch = 0.705 * lift
-            q.backL = V(0.084, 0.779, 0.838) * lift
+            q.pitch = 0.471 * lift
+            q.toeWash = lift
+            q.backL = V(0.124, 0.553, 0.917) * lift
             q.left = V(-0.274, 0, 0) * lift
             q.turn = -0.22
-            q.lick = pulse(2.36) * lift
-            q.lid = 0.81 * lift
+            q.lid = 0.68 * lift
+            q.groomStroke(at: a - 0.48, rate: 2.13, strength: lift)
         case .face:
-            let wipe = pulse(1.129)
-            q.left = V(0.103, 0.89 + 0.648 * wipe, 0.677)
-            q.turn = -0.213
-            q.tilt = 0.306 * wipe
-            q.pitch = 0.19
-            q.lid = wipe
-            q.lick = 1 - wipe
+            let cycle = (max(0, a - 0.28) * 0.71).truncatingRemainder(dividingBy: 1)
+            let wipe = window(cycle, 0.36, 0.974, 0.253)
+            let lift = beat(0.012, 0.986, 0.11)
+            q.wash = lift * (1 - wipe)
+            q.left = V(0.076, 0.92 + 0.64 * wipe, 0.61 - 0.077 * wipe) * lift
+            q.turn = -0.241
+            q.tilt = 0.31 * wipe
+            q.pitch = 0.217
+            q.lid = max(wipe, 0.51 * lift)
+            if cycle < 0.41 && u < 0.9 {
+                q.groomStroke(at: cycle / 0.71, rate: 1.69, strength: lift)
+            }
         case .shoulder:
+            let lean = beat(0.015, 0.985, 0.16)
             q.yaw = 0.892
-            q.turn = -1.125
-            q.tilt = 0.555
-            q.lid = 0.88
-            q.pitch = 0.53 + 0.171 * pulse(2.08)
-            q.lick = pulse(2.08, 0.46)
+            q.turn = -1.225 * lean
+            q.tilt = 0.177 * lean
+            q.lid = 0.78 * lean
+            q.pitch = 0.452 * lean
+            q.furWash = lean
             q.left = V(-0.11, 0.302, -0.032)
-            q.neckReach = -1.03
+            q.neckReach = -0.54 * lean
+            q.groomStroke(at: a - 0.43, rate: 1.93, strength: lean)
         case .sneeze:
             let ah = beat(0.13, 0.427) + beat(0.53, 0.749, 0.094)
             let choo = beat(0.373, 0.54, 0.062) + beat(0.708, 0.879, 0.059)
@@ -268,11 +274,11 @@ enum Antic: String, CaseIterable {
             q.turn = 0.41 * sin(5 * a)
             q.pitch = -0.402
             q.duck = 0.72 * beat(0.17, 0.41)
-            q.jump = 0.883 * arc(0.399, 0.716)
-            q.sit = 1 - q.jump
+            q.sit = 1 - beat(0.33, 0.79)
+            q.spring(seconds: a - 1.19, height: 0.86, forward: 0.27, lead: d)
             q.pupil = 0.541
-            q.left = V(-0.241, 1.61, 0.42) * q.jump
-            q.rightPaw = V(0.211, 1.51, 0.531) * q.jump
+            q.left += V(-0.241, 1.24, 0.42) * q.jump
+            q.rightPaw += V(0.211, 1.14, 0.531) * q.jump
         case .boxing:
             q.yaw = 0
             q.boxing = 0.88
@@ -294,11 +300,11 @@ enum Antic: String, CaseIterable {
         case .leapfrog:
             q.yaw = -0.89
             q.sit = 0
-            q.jump = 0.49 * arc(0.1, 0.375) + 0.749 * arc(0.448, 0.83)
-            q.shift.x = 0.449 - 0.993 * ease(u)
-            q.duck = 0.52 * beat(0.309, 0.533, 0.085)
-            q.left = V(0, 0.23, 0.309) * q.jump
-            q.rightPaw = q.left
+            let second = a > 0.941
+            q.spring(
+                seconds: a - (second ? 1.24 : 0.43), height: second ? 0.75 : 0.49, forward: 0.62,
+                lead: second ? -d : d)
+            q.shift.x = 0.449 - 0.436 * ease((a - 0.43) / 0.37) - 0.557 * ease((a - 1.24) / 0.46)
         case .shimmy:
             let wiggle = beat(0.05, 0.612)
             q.sit = 0
@@ -306,10 +312,8 @@ enum Antic: String, CaseIterable {
             q.duck = wiggle
             q.weight = 1.56 * wiggle * sin(23 * a)
             q.bend = wiggle * sin(23 * a)
-            q.jump = 0.63 * arc(0.594, 0.836)
-            q.left = V(0, 0.11, 0.583) * q.jump
-            q.rightPaw = q.left
             q.pitch = 0.258
+            q.spring(seconds: a - 1.69, height: 0.64, forward: 1.15, lead: d)
         case .juggle:
             let swing = sin(a * 5.38)
             q.toy = .butterfly
@@ -354,7 +358,7 @@ enum Antic: String, CaseIterable {
             q.turn = d * 0.12
             q.wink = beat(0.19, 0.734, 0.196)
             q.flick = 0.265 * q.wink
-            q.lick = beat(0.67, 0.89, 0.104)
+            q.noseLick((u - 0.67) / 0.22, side: d)
         case .tiptoe:
             let reach = beat(0.17, 0.865, 0.246)
             q.sit = 0

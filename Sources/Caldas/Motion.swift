@@ -495,9 +495,12 @@ struct Motion {
         if antic != nil || action != nil || (anchor && !inspect) || eventTime < eventDuration || down || wake < 1.4
         {
             p.poise = 0
-        } else if state == .washing || state == .kneading || state == .shakingOff || state == .yawning {
+        } else if state == .washing || state == .kneading || state == .shakingOff
+            || state == .loaf || state == .asleep || state == .dreaming
+        {
             p.poise = 0
         }
+        if state == .yawning { p.poise = 0.19 * p.yawn }
         if let route, action == nil && antic == nil && !anchor && !down {
             route.pose(&p)
             if route.airborne {
@@ -608,15 +611,14 @@ struct Motion {
             let w = window(a, 3.42, 6.46, 0.41)
             if variant == 0 {
                 state = .washing
-                let lickTime = a * 9.78 + 0.32 * sin(a * 5.8)
                 p.wash = w
-                p.weight = w
-                p.tilt = 0.189 * w
-                p.turn = -0.251 * w
-                p.pitch = (0.251 + 0.085 * sin(lickTime)) * w
-                p.lid = 0.953 * w
-                p.lick = ease(sin(lickTime + 0.418)) * w
+                p.weight = 0.83 * w
+                p.tilt = 0.147 * w
+                p.turn = -0.283 * w
+                p.pitch = 0.245 * w
+                p.lid = 0.64 * w
                 p.ear = 0.104 * w
+                p.groomStroke(at: a - 3.66, rate: 1.86, strength: w)
             } else if variant == 1 {
                 state = .kneading
                 let alternating = sin(a * 8.16 + 0.33 * sin(a * 2.41))
@@ -633,18 +635,13 @@ struct Motion {
                 p.turn = 0.341 * sin(21 * a) * shake
                 p.flick = 0.241 * sin(24 * a) * shake
                 p.lid = window(a, 3.76, 4.51, 0.18)
-                p.lick = window(a, 4.99, 5.41, 0.19)
+                p.noseLick((a - 4.99) / 0.42, side: dir)
                 p.wag = 0.88 * shake
                 p.tilt = 0.19 * window(a, 4.67, 5.92, 0.34)
             }
         } else if i < 8.68 {
             state = .yawning
-            p.mouth = window(i, 6.79, 8.39, 0.57)
-            p.pitch -= p.mouth * 0.521
-            p.lid = max(p.lid, p.mouth)
-            p.ear = p.mouth * 0.417
-            p.lick = window(i, 8.21, 8.57, 0.164)
-            p.weight = dir * 0.49
+            p.yawnAndSettle((i - 6.46) / 2.22, side: dir)
         } else {
             state = .loaf
             let lie = ease((i - 8.68) / 1.64)
@@ -719,22 +716,17 @@ struct Motion {
             p.sit = 0
             p.swirl = w
         case .startled:
-            p.jump = 0.73 * w
+            p.sit *= 1 - w
+            p.spring(seconds: eventTime - 0.035, height: 0.47, forward: 0.12, lead: -side)
             p.ear = w
             p.pupil = 0.56
             p.mouth = 0.53 * w
         case .reaching, .pouncing:
-            let flight = limit((a - 0.08) / 0.644)
-            let arc = 4 * flight * (1 - flight)
-            let extensionTime = window(a, 0.24, 0.98, 0.268)
-            p.jump = arc * (event == .pouncing ? 0.809 : 0.563)
+            let effort = limit(distanceHeld / 285)
+            let height: Float = event == .pouncing ? 0.63 + 0.22 * effort : 0.5
+            p.run = 0
             p.sit = 0
-            p.pitch = 0.296 * extensionTime - 0.19 * arc
-            p.left = V(-0.06, 0.16 * arc, 0.47 * extensionTime)
-            p.rightPaw = V(0.06, 0.198 * arc, 0.424 * extensionTime)
-            p.neckReach = 0.84 * extensionTime
-            p.duck = 0.62 * window(a, 0.61, 1, 0.161)
-            p.ear = 0.285 * arc
+            p.spring(seconds: eventTime - 0.055, height: height, forward: 0.59 + effort * 0.4, lead: side)
         default: break
         }
     }
@@ -760,14 +752,18 @@ struct Motion {
             p.mouth = swipe * 0.37
         case .jump:
             p.sit = 0
-            let b = a.truncatingRemainder(dividingBy: 1.23)
-            let flight = limit((b - 0.317) / 0.573)
-            p.duck = window(b, 0, 0.37, 0.139) + 0.73 * window(b, 0.806, 1.15, 0.122)
-            p.jump = 4 * flight * (1 - flight) * (a < 1.23 ? 0.686 : 0.953)
-            p.pitch = -0.26 * p.jump + 0.16 * p.duck
-            p.left = V(-0.13, 0.4, 0.25) * p.jump
-            p.rightPaw = V(0.22, 0.31, 0.28) * p.jump
-            p.ear = p.jump * 0.33
+            let intent = sin(1.81 * (t - a))
+            let first = 0.61 + 0.056 * intent
+            let second = 0.916 - 0.042 * intent
+            let followUp = 1.46 + 0.092 * intent
+            let again = a > 1.03
+            let takeoff: Float = again ? followUp : 0.327
+            p.sit = 1 - w
+            p.yaw = -0.52 - 0.19 * intent
+            p.gaze.y = 0.138 * window(a, 0, takeoff + 0.3, 0.22)
+            p.spring(
+                seconds: a - takeoff, height: again ? second : first,
+                forward: again ? 0.28 : 0.12, lead: again ? side : -side)
         case .dance:
             p.boxing = w
             p.tilt = 0.18 * sin(7 * a)
@@ -791,16 +787,19 @@ struct Motion {
             p.left = V(0.152, -0.068, -0.354) * flop
             p.rightPaw = V(-0.145, 0.148, -0.152) * flop
             p.gaze = V(-0.038, 0.026, 0) * flop
-        case .nap: rest(&p, at: 8.72 + a * 2)
+        case .nap: rest(&p, at: 6.5 + a)
         case .snack:
             p.toy = act
             p.duck = window(a, 0.37, 2.92, 0.6)
             p.prop = V(-0.2, 0.14 + 0.768 * ease((a - 0.6) / 0.93), 1.28)
             p.pitch = 0.39 * p.duck
             p.propSize = 1 - ease((a - 1.39) / 1.26)
-            p.mouth = abs(sin(8.8 * a)) * window(a, 1.1, 2.93, 0.36)
+            let chew = a * 15.7 + 0.38 * sin(a * 6.3)
+            let eating = window(a, 1.07, 2.93, 0.36)
+            p.mouth = (0.13 + 0.54 * ease(0.5 - 0.5 * cos(chew))) * eating
+            p.pitch += 0.048 * sin(chew - 0.57) * eating
             p.lid = window(a, 1.47, 3.29, 0.35)
-            p.lick = window(a, 2.834, 3.477, 0.289)
+            p.noseLick((a - 2.83) / 0.54, side: side)
             p.turn -= 0.239 * p.lick
             p.pitch -= 0.198 * p.lick
             p.tilt = 0.13 * sin(7 * a)
@@ -873,6 +872,98 @@ struct Motion {
 }
 
 extension Pose {
+    // Lead with the jaw, then trace the lip and bring the tip back inside.
+    mutating func noseLick(_ u: Float, side: Float) {
+        guard u > 0 && u < 1 else { return }
+        mouth = max(mouth, 0.26 * ease(u / 0.22) * ease((1 - u) / 0.23))
+        lick = ease((u - 0.08) / 0.33) * ease((0.92 - u) / 0.31)
+        scoop = window(u, 0.29, 0.87, 0.24)
+        sweep = side * (0.106 - 0.171 * ease((u - 0.22) / 0.55))
+    }
+
+    mutating func yawnAndSettle(_ u: Float, side: Float) {
+        // The head rises on the inhale. The tongue cups as the jaw reaches
+        // its widest point and relaxes before the eyes reopen.
+        let start = t - 2.22 * u
+        let rate = 0.034 * sin(1.72 * start)
+        let inhale = ease(u / 0.43) * ease((0.87 - u) / 0.35)
+        let wide = ease((u - 0.16) / (0.36 + rate)) * ease((0.76 - u) / (0.18 - rate))
+        mouth = 0.18 * window(u, 0.026, 0.79, 0.2) + (0.78 + 0.04 * sin(16 * u)) * wide
+        yawn = ease((u - 0.26) / 0.34) * ease((0.735 - u) / 0.14)
+        lid = max(lid, ease((u - 0.06) / 0.21) * ease((0.94 - u) / 0.28))
+        pitch -= 0.32 * inhale + 0.144 * wide
+        pitch += 0.092 * window(u, 0.7, 0.99, 0.13)
+        tilt += side * (0.08 + rate) * inhale
+        neckReach += 0.36 * inhale
+        ear += 0.41 * wide
+        breath += 0.86 * inhale - 0.54 * window(u, 0.65, 0.98, 0.13)
+        noseLick((u - 0.766) / 0.233, side: side)
+    }
+
+    mutating func groomStroke(at seconds: Float, rate: Float, strength: Float) {
+        guard seconds > 0 else { return }
+        // Derive a stable rhythm from the start of this bout. Leave a small
+        // breathing pause every few strokes without random noise per frame.
+        let start = t - seconds
+        let cycles = seconds * rate * (1 + 0.071 * sin(start * 1.72))
+        let burst = (cycles + 0.069 * sin(cycles * 3.1)).truncatingRemainder(dividingBy: 3.41)
+        let u = burst.truncatingRemainder(dividingBy: 1)
+        guard burst < 3 else { return }
+        let strength = strength * (0.967 + 0.033 * sin(start + 2.4 * floor(burst)))
+        let dip = ease(u / 0.31) * ease((0.95 - u) / 0.52) * strength
+        mouth = 0.32 * window(u, 0, 0.86, 0.205) * strength
+        lick = ease((u - 0.1) / 0.24) * ease((0.8 - u) / 0.285) * strength
+        scoop = window(u, 0.27, 0.9, 0.31) * strength
+        sweep = 0.062 * sin(start + 2.9 * floor(burst)) * lick
+        pitch += 0.146 * dip - 0.05 * scoop
+        turn += 0.47 * sweep
+        lid = max(lid, 0.9 * dip)
+        neckReach += 0.36 * dip
+        weight += 0.113 * dip
+    }
+
+    // With the same gravity a high jump takes longer. The forepaws reach
+    // on the way down and the hindquarters absorb the landing a beat later.
+    mutating func spring(seconds: Float, height: Float, forward: Float, lead: Float) {
+        let power = sqrt(height)
+        let duration = 0.528 * power
+        let u = limit(seconds / duration)
+        let coil = window(seconds, -0.29 * power, 0.045, 0.12 * power)
+        let land = seconds - duration
+        let frontLoad = window(land, -0.035, 0.238, 0.095)
+        let rearLoad = window(land, 0.014, 0.281, 0.112)
+        let arc = 4 * u * (1 - u)
+        jump = height * arc
+        duck = max(duck, power * (0.71 * coil + 0.91 * frontLoad))
+        crouchRear = max(crouchRear, power * (0.64 * coil + 0.49 * rearLoad))
+        pitch += 0.093 * coil - 0.15 * power * arc + 0.15 * frontLoad
+        neckReach += 0.55 * forward * arc
+        lid = max(lid, 0.29 * frontLoad)
+        let vertical = power * (1 - 2 * u)
+        flightPose(u, vertical: vertical, forward: forward, lead: lead, power: power)
+    }
+
+    mutating func flightPose(_ u: Float, vertical: Float, forward: Float, lead: Float, power: Float) {
+        let arc = 4 * u * (1 - u)
+        let tuck = window(u, 0, 0.75, 0.26)
+        let reach = window(u, 0.36, 1, 0.214)
+        let push = window(u, 0, 0.51, 0.19)
+        let rearFold = window(u, 0.26, 1, 0.32)
+        let height = 0.41 * tuck * power
+        let stride = (0.34 * reach - 0.12 * push) * forward
+        let offset = lead * reach * 0.049
+        left += V(-0.07 * arc, height - offset, stride + offset)
+        rightPaw += V(0.07 * arc, height + offset, stride - offset)
+        let rear = V(0, 0.27 * rearFold, 0.12 * rearFold - 0.23 * push) * power
+        backL += rear + V(0, 0.018, 0.04) * (lead * arc)
+        backR += rear - V(0, 0.018, 0.04) * (lead * arc)
+        leapPitch = -0.31 * vertical * arc
+        arch += 0.43 * rearFold * power
+        ear += 0.31 * arc * power
+        tailDrag -= 0.67 * arc * power
+        weight += lead * 0.12 * reach
+    }
+
     mutating func approach(_ v: Pose, dt: Float) {
         let k = 1 - exp(-dt * 16)
         let quick = 1 - exp(-dt * 38)
@@ -921,7 +1012,13 @@ extension Pose {
         swirl = to(swirl, v.swirl, k)
         tailDrag = to(tailDrag, v.tailDrag, 1 - exp(-dt * 7))
         wash = to(wash, v.wash, k)
-        mouth = to(mouth, v.mouth, quick)
+        let jawRate: Float = v.mouth > mouth ? 24 : 31
+        mouth = to(mouth, v.mouth, 1 - exp(-dt * jawRate))
+        yawn = to(yawn, v.yawn, look)
+        scoop = to(scoop, v.scoop, quick)
+        sweep = to(sweep, v.sweep, quick)
+        toeWash = to(toeWash, v.toeWash, k)
+        furWash = to(furWash, v.furWash, k)
         lick = to(lick, v.lick, quick)
         left = blend(left, v.left, quick)
         rightPaw = blend(rightPaw, v.rightPaw, quick)
