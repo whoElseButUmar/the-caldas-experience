@@ -162,6 +162,14 @@ private let shader = """
             n=normalize(n+axis*seed*0.1);
             detail=float4(tangent,f);
         }
+        // Light the lower face and the separate jaw as one patch of cream fur.
+        // Use the hair roots so the lighting stays put as the jaw swings.
+        float chin = b==4 ? 1.0 : 0.0;
+        if (b==3 && v.normal.w<1.5 && v.pos.y < -0.316) {
+            chin=smoothstep(0.316,0.436,-v.pos.y)*smoothstep(-0.08,0.2,v.pos.z)
+                *(1.0-smoothstep(0.16,0.48,abs(v.pos.x)));
+        }
+        if (chin>0.0) n=mix(n,view,0.62*chin);
         if (b<=3 || (b>=9 && b<23) || b==30 || b==31 || b>=\(tailIndex)) {
             float3 dh=p-bones[3][3].xyz;
             float3 dc=p-bones[2][3].xyz;
@@ -172,7 +180,7 @@ private let shader = """
             if(b!=1 && b!=0) ao-=0.116*saturate((0.89-length(db))*2.9);
             if(b==2) ao+=0.074;
             if(b==3) {
-                ao+=0.023;
+                ao=mix(ao,1.0,chin)+0.023;
                 float3 face=v.pos.xyz;
                 if(v.normal.w<1.5) {
                     float muzzle=bell((face.y+0.295)*10)*bell(face.x*4.3)*smoothstep(0.26,0.61,face.z);
@@ -188,6 +196,10 @@ private let shader = """
                 float occluder=max(0.0,dot(-dh,toKey));
                 float penumbra=length(dh+occluder*toKey);
                 ao-=0.168*smoothstep(0.0,0.8,occluder)*(1-smoothstep(0.23,1.03,penumbra));
+            }
+            if(b==2) {
+                float throat=smoothstep(0.12,0.4,v.pos.z)*smoothstep(-0.08,0.32,v.pos.y);
+                ao=mix(ao,1.0,throat);
             }
             if(b!=3 && (b<9 || b>10)) p.y=max(p.y,0.01+min(p.y,0.0)*0.046);
             rgb *= ao*(0.67+0.33*smoothstep(-0.04,0.26,p.y));

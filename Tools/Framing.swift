@@ -123,6 +123,9 @@ import AppKit
         let lip = brightness(V(0, -0.314, 0.598))
         print("Face yaw \(pose.yaw), muzzle \(muzzle), nose \(nose), lip \(lip)")
         precondition(nose + 68 < muzzle && lip + 22 < muzzle)
+        // A second dark line below the lip makes the mouth appear to flicker.
+        let chin = brightness(V(0, -0.49, 0.448))
+        precondition(chin + 32 > muzzle, "Dark band under the chin")
         for sign: Float in [-1, 1] {
             precondition(brightness(V(sign * 0.236, 0.029, 0.514)) < 91)
         }
