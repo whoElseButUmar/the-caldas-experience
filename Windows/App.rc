@@ -1,10 +1,18 @@
 #include <windows.h>
 1 ICON "art/caldas.ico"
 1 RT_MANIFEST "app.manifest"
-#include "art/frames.rc"
+100 RCDATA "../.build/windows/Cat-skin.cso"
+101 RCDATA "../.build/windows/Cat-hair.cso"
+102 RCDATA "../.build/windows/Cat-shade.cso"
+103 RCDATA "../.build/windows/Cat-floorVertex.cso"
+104 RCDATA "../.build/windows/Cat-shadow.cso"
+105 RCDATA "../.build/windows/Duck-vs.cso"
+106 RCDATA "../.build/windows/Duck-ps.cso"
+107 RCDATA "../.build/windows/Fish-vs.cso"
+108 RCDATA "../.build/windows/Fish-ps.cso"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 2,0,0,0
+PRODUCTVERSION 2,0,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,9 +21,9 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "FileDescription", "The Caldas Experience\0"
-      VALUE "FileVersion", "1.0.0\0"
+      VALUE "FileVersion", "2.0.0\0"
       VALUE "ProductName", "The Caldas Experience\0"
-      VALUE "ProductVersion", "1.0.0\0"
+      VALUE "ProductVersion", "2.0.0\0"
     END
   END
   BLOCK "VarFileInfo"

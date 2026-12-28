@@ -77,6 +77,7 @@ jobs:
         with:
           name: Windows-${{ matrix.arch }}
           path: |
+            .build/windows/*.dll
             .build/windows/Caldas.exe
             .build/windows/Windows-check.bmp
             .build/windows/The-Caldas-Experience-Setup-*.exe

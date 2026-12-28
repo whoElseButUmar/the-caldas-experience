@@ -21,3 +21,24 @@ dumpbin /exports "$out\CaldasEngine.dll" | Select-String 'pet_'
 dumpbin /dependents "$out\CaldasEngine.dll"
 swiftc -print-target-info
 if ($failed) { throw 'Shader compilation failed' }
+$runtime = (swiftc -print-target-info | ConvertFrom-Json).paths.runtimeLibraryPaths[0]
+$vc = Get-ChildItem "$env:VCToolsRedistDir\$env:VSCMD_ARG_TGT_ARCH\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
+$dirs = @($runtime, $vc.FullName)
+$needed = [Collections.Generic.Queue[string]]::new()
+$needed.Enqueue("CaldasEngine.dll")
+while ($needed.Count) {
+    $binary = $needed.Dequeue()
+    $imports = dumpbin /dependents "$out\$binary"
+    foreach ($line in $imports) {
+        $name = $line.Trim()
+        if ($name -notmatch '^[A-Za-z0-9._-]+\.dll$' -or (Test-Path "$out\$name")) { continue }
+        foreach ($dir in $dirs) {
+            if ($dir -and (Test-Path "$dir\$name")) {
+                Copy-Item "$dir\$name" -Destination $out
+                $needed.Enqueue($name)
+                break
+            }
+        }
+    }
+}
+Get-ChildItem "$out\*.dll" | Select-Object Name, Length | Format-Table

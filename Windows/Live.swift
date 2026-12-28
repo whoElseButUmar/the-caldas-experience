@@ -238,3 +238,145 @@ private final class Live {
                           | (bird.quiet ? 4 : 0) | (fish.settled ? 8 : 0))
     }
 }
+
+// Fixed-layout data across the Swift/C++ boundary. Only the caller owns the
+// destination. A nil destination queries the required size for a resource.
+private let live = Live()
+
+private func grid<T: GridPose>(_ type: T.Type, _ tier: Int) -> [UInt32] {
+    var result = [UInt32]()
+    for part in 0..<T.parts {
+        let (cols, rows) = T.resolution(part, tier)
+        let du = UInt32(960 / cols), dv = UInt32(960 / rows) << 10
+        for y in 0..<rows {
+            for x in 0..<cols {
+                let a = (UInt32(part) << 20) + UInt32(y) * dv + UInt32(x) * du
+                let b = a + du
+                result += [a, b, a + dv, b, b + dv, a + dv]
+            }
+        }
+    }
+    for i in 0..<T.fibers(tier) {
+        let a = 0x40000000 | UInt32(tier << 24) | UInt32(i << 2)
+        result += [a,a+1,a+2]
+    }
+    return result
+}
+
+private func uniforms(_ her: Bool, _ tier: Int, _ dst: UnsafeMutableRawPointer) -> Int32 {
+    let pose = her ? live.pair.herMotion.pose : live.calPose
+    let bones = pose.skeleton()
+    let dims = dst.assumingMemoryBound(to: Float.self)
+    let w = dims[0], h = dims[1]
+    let shift = live.duet ? Float(live.pair.herMotion.feet.x - live.cal.feet.x)/80 : 0
+    let placement = Q(her ? shift : -shift,0,0,her ? 0.923 : 1)
+    let otherRoot = Q(-placement.x,0,0,her ? 1 : 0.923)
+    let other = live.duet ? (her ? live.calPose : live.pair.herMotion.pose).skeleton() : nil
+    func neighbor(_ part: Part) -> Q {
+        guard let other else { return .zero }
+        return other[part.rawValue].columns.3 * otherRoot.w + Q(otherRoot.x,0,0,0)
+    }
+    let arch = 0.205 * pose.gather - 0.052 * pose.gallop + 0.023 * pose.moving
+    let ridge = (bones[Part.armL.rawValue].columns.0.y - bones[Part.armR.rawValue].columns.0.y) * pose.moving * 0.71
+    let lag = pose.moving * (0.049 * sin(2 * pose.phase - 1.1) + 0.134 * pose.gallop * sin(pose.phase))
+    var paw = neighbor(.pawR)
+    paw.w = pose.nest
+    let widths: [Float] = [1.8,1.27,1.12,1]
+    let values = [
+        Q(pose.gaze.x,pose.gaze.y,pose.pupil,pose.lid),
+        Q(3.8,2.1,0.185,1.49),
+        Q(pose.wind,(1-0.74*pose.jump)*(1-pose.airborne),w,h),
+        Q(max(pose.wash,max(pose.toeWash,pose.furWash)),pose.jump,pose.mouth,pose.lick),
+        Q(pose.wink,pose.pile,pose.jawAngle,pose.yawn),
+        Q(arch,max(0,ridge),max(0,-ridge),lag),
+        Q(widths[tier],tier<2 ? 1 : 0,her ? 1 : 0,0),
+        placement,neighbor(.head),neighbor(.bib),paw
+    ]
+    let offset = values.count*16
+    values.withUnsafeBytes { dst.copyMemory(from:$0.baseAddress!,byteCount:$0.count) }
+    bones.withUnsafeBytes { (dst+offset).copyMemory(from:$0.baseAddress!,byteCount:$0.count) }
+    return Int32(offset + bones.count*64)
+}
+
+private func options(_ group: Int) -> [String] {
+    switch group {
+    case 0,1: return Play.allCases.map(\.rawValue)
+    case 2,3:
+        return Antic.allCases.map {
+            let name = group == 3 ? $0.rawValue.replacingOccurrences(of:"His ",with:"Her ") : $0.rawValue
+            return Antic.groups[Antic.allCases.firstIndex(of:$0)!/8]+"|"+name
+        }
+    case 4: return Routine.allCases.map { item in
+        let title = Routine.groups.first { $0.1.contains(item) }!.0
+        return title+"|"+item.title.replacingOccurrences(of:"Dock",with:"Taskbar")
+    }
+    case 5: return DuckTrick.allCases.map {
+        let group = $0.group.map { $0+"|" } ?? ""
+        return group + $0.rawValue.replacingOccurrences(of:"Dock",with:"Taskbar")
+    }
+    case 6: return ["Forage","Cruise","Drift","Swim to the Surface","Rest","Inspect the Pointer",
+                    "Fan Out Fins","Visit a Kitten","Circle a Kitten","Tease a Kitten","Dart Away",
+                    "Follow a Kitten","Chase a Toy","Doze"]
+    case 7: return Prank.allCases.map { ($0.takesPointer ? "Steal the Pointer|" : "") + $0.rawValue }
+    case 8,9: return ["Explore Freely","Walk Along the Taskbar","Jump onto a Window","Nap by the Taskbar"]
+    case 10: return ["Stop Playing","Clean Up Everything"]
+    default: return []
+    }
+}
+
+@_cdecl("pet_call")
+public func petCall(_ op: Int32, _ index: Int32, _ arg: Int32, _ dst: UnsafeMutableRawPointer?) -> Int32 {
+    let i = Int(index), j = Int(arg)
+    func emit<T>(_ values: [T]) -> Int32 {
+        values.withUnsafeBytes {
+            if let dst, let base = $0.baseAddress { dst.copyMemory(from: base, byteCount:$0.count) }
+            return Int32($0.count)
+        }
+    }
+    switch op {
+    case 0:
+        if live.model == nil { live.model = Model() }
+        if i==0 { return emit(live.model!.vertices) }
+        if i==1 { return emit(live.model!.elements) }
+        if i==2 { return emit(live.model!.hairs) }
+        live.model = nil
+    case 1: return emit(i==2 ? grid(DuckPose.self,j) : grid(FinPose.self,j))
+    case 2:
+        live.advance(dst!.assumingMemoryBound(to: Double.self))
+    case 3:
+        if i<2 { return uniforms(i==1,j,dst!) }
+        if i==2 { return emit([live.bird.pose]) }
+        return emit([live.fish.pose])
+    case 4:
+        let names = options(i)
+        if j<0 { return Int32(names.count) }
+        if names.indices.contains(j) { return emit(Array(names[j].utf8) + [0]) }
+    case 5:
+        guard options(i).indices.contains(j) else { return -1 }
+        live.act(i,j)
+    case 6:
+        var row = [Double](repeating:0,count:12)
+        if i < live.marks.count {
+            let m = live.marks[i]
+            row[0] = Double(Mess.allCases.firstIndex(of:m.kind)!)
+            row[1] = m.center.x; row[2] = m.center.y
+            row[3] = Double(m.cleared); row[4] = m.progress
+            if i == live.focus, let tool = live.cleaning {
+                row[5] = 1; row[6] = tool.point.x; row[7] = tool.point.y
+                row[8] = tool.direction; row[9] = tool.loaded ? 1 : 0; row[10] = tool.angle
+            }
+        } else {
+            let e = live.pranks.effects[i-live.marks.count]
+            row[0] = Double(e.0.rawValue + 6)
+            row[1] = e.1.x; row[2] = e.1.y; row[3] = e.2; row[4] = e.3
+        }
+        return emit(row)
+    case 7: return emit(Array(Voice.allCases[i].wave()))
+    case 8: live.pranks.cancel()
+    case 9:
+        if i==0 { live.pair = Company(defaults: .standard) }
+        if i==1 { live.pair.interrupt() }
+    default: return -1
+    }
+    return 0
+}
