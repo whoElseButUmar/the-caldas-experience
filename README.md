@@ -1,15 +1,18 @@
 <p align="center">
-  <a href="https://the-caldas-experience.umaraderkaoui.workers.dev/"><img src="docs/caldas-and-friends.jpg" width="100%" alt="The Caldas Experience — Desktop pets for Mac. Finnegan swims above Caldas, Ducky and Amélia in a sunny meadow."></a>
+  <a href="https://the-caldas-experience.umaraderkaoui.workers.dev/"><img src="docs/caldas-and-friends.jpg" width="100%" alt="The Caldas Experience — Desktop pets for Mac and Windows. Finnegan swims above Caldas, Ducky and Amélia in a sunny meadow."></a>
 </p>
 
 <p align="center">
   <strong>Two kittens, a betta fish and a duckling who found the butter knife.</strong><br>
-  They live on your desktop in 3D. Your windows double as nap spots.
+  They live on your desktop. Your windows double as nap spots.
 </p>
 
 <p align="center">
   <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg"><img src="docs/download-mac.png" alt="Download for Mac (.dmg)" width="282"></a><br>
-  Free &amp; open source · macOS 13 or later · Apple silicon &amp; Intel
+  macOS 13 or later · Apple silicon &amp; Intel<br><br>
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v1.0.0/The-Caldas-Experience-Setup-x64.exe"><strong>Download for Windows (.exe)</strong></a> ·
+  <a href="Windows/README.md">Arm64, portable builds and Windows guide</a><br>
+  Windows 10 &amp; 11 · Free &amp; open source
 </p>
 
 <p align="center">
@@ -41,6 +44,10 @@ Pick a photo to watch a short clip. On your Mac, the pets wander right over your
 
 ## Install
 
+**Windows** · [Download and install the pets](Windows/README.md), then click the cat in the system tray. The files are unsigned, so Windows may show an unknown publisher warning. This first Windows version plays animations rendered from the original 3D models. The [Windows guide](Windows/README.md) lists the available activities and controls.
+
+### Mac
+
 You’ll need a Mac with Metal support running macOS 13 Ventura or later.
 
 **Apple hasn’t notarized this app.** The download is ad hoc signed, so macOS may block it. Keep Gatekeeper enabled. See [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
@@ -62,7 +69,7 @@ shasum -a 256 -c The-Caldas-Experience.dmg.sha256
 
 </details>
 
-## Living with the pets
+## Living with the pets on Mac
 
 - **Plan a nap.** Choose **Together → Naps → Cuddle Up** or let the kittens [choose their own activities](docs/pet-guide.md#choose-an-activity).
 - **Start a chase.** Try **Desktop Mischief → Steal a Pointer Copy → Kitten Chase**. The kittens chase a copy unless you turn on **Allow Moving My Pointer**. Move your mouse to take it back.
@@ -71,13 +78,15 @@ shasum -a 256 -c The-Caldas-Experience.dmg.sha256
 
 The pets use window positions and pointer movement to get around. They don’t capture your screen, read your clipboard or collect analytics. [Security and privacy](SECURITY.md)
 
-## Updates
+## Mac updates
 
 Choose **Check for Updates…** in the cat menu, then **Install and Restart**. [Automatic updates](docs/pet-guide.md#updates) are optional and off by default.
 
 To uninstall, choose **Quit The Caldas Experience** and move the app to the Trash.
 
 ## Build from source
+
+For Windows, see the [Visual Studio build instructions](Windows/README.md#build-and-test).
 
 Install Apple’s Command Line Tools with Swift 5.9 or later. From a reviewed copy of the source, run the following on your Mac.
 

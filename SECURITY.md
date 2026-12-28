@@ -2,9 +2,17 @@
 
 ## Reporting a concern
 
-Use [GitHub’s private vulnerability reporting form](https://github.com/whoElseButUmar/the-caldas-experience/security/advisories/new) for security issues. Include the version, macOS version, impact and steps to reproduce. Please omit passwords, tokens and personal files. The latest public release is the supported version.
+Use [GitHub’s private vulnerability reporting form](https://github.com/whoElseButUmar/the-caldas-experience/security/advisories/new) for security issues. Include the version, operating system, impact and steps to reproduce. Please omit passwords, tokens and personal files. The latest public release is the supported version.
 
-## What the app does
+## Windows
+
+The Windows app runs under your account. The optional installer adds the app to your local Programs folder and creates a Start menu shortcut. Windows downloads are unsigned. Verify the SHA-256 checksums on the Windows release page or [build from source](Windows/README.md#build-and-test).
+
+The pets use pointer position, display boundaries and window edges. To find a perch, the app checks which windows are visible and where their borders are. It reads no window titles, screen pixels or clipboard contents. Visibility, size, pointer following and mischief settings are stored under `HKEY_CURRENT_USER\Software\The Caldas Experience`. The installer removes that key on uninstall.
+
+The pets chase a pointer copy by default. With **Allow Moving My Pointer** enabled, a spontaneous chase can move the pointer within the current display after six seconds of inactivity. The app checks the last input time and mouse buttons. It stops moving the pointer on input or after 3.5 seconds. It never generates clicks or disables input. **View Releases on GitHub** opens your browser. The app makes no network requests.
+
+## Mac
 
 The app polls the pointer location, mouse buttons and modifier state. It listens for scroll-wheel changes only in Follow Pointer mode. The desktop overlays let clicks reach the app underneath. Hold Option and move without clicking when cleaning up.
 
@@ -14,7 +22,7 @@ While the kittens explore, Ducky takes a window bite or the menu checks whether 
 
 The app stores pet size, movement mode, automatic play, mischief, pointer movement, sound and visibility settings locally. It also saves each kitten’s activity preferences, preferred sleeping side, trust level and shared nap count. The remembered nap location stays in memory and disappears when you quit. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It also stores your update preference and the time of the last automatic check.
 
-## In-app updates
+## Mac in-app updates
 
 The pets run in App Sandbox without a network entitlement. A bundled XPC service handles updates outside the sandbox with your user permissions. It has no login item or privileged installer. It contacts GitHub when you choose **Check for Updates…** or enable automatic updates. Automatic checks repeat daily while the app is running. GitHub receives normal HTTPS request information such as your IP address. Pet preferences and desktop activity stay on your Mac.
 
