@@ -55,7 +55,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var midnight = false
     private var checkHour: Double = 0
     private var showCat: Bool { catPanel != nil }
-    private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private var status: NSStatusItem?
+    private var session: PetSession?
     private let sizes = NSMenu()
     private let catOnlyTag = 100
     private let scales: [CGFloat] = [0.625, 1, 1.5, 2]
@@ -68,6 +69,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var screens: [NSScreen] = []
     private var sleeping = false
     private var menuOpen = false
+    private var lastPointer: CGPoint?
+    private var waitForMouseUp = false
     private var scrollMonitor: Any?
     private var follows = UserDefaults.standard.bool(forKey: "followPointer")
     private var ameliaFollows = UserDefaults.standard.bool(forKey: "ameliaFollowsPointer")
@@ -161,6 +164,24 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { [self] in
+            do {
+                let owner = try PetSession()
+                let replacing = CommandLine.arguments.contains("--caldas-update")
+                guard try await owner.claim(replacing: replacing, reopen: { [weak self] in self?.reopen() }) else {
+                    NSApp.terminate(nil)
+                    return
+                }
+                session = owner
+                launchPets()
+            } catch {
+                NSAlert(error: error).runModal()
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    private func launchPets() {
         let saved = UserDefaults.standard.integer(forKey: "sizeIndex")
         if UserDefaults.standard.object(forKey: "sizeIndex") != nil && scales.indices.contains(saved) {
             selection = saved
@@ -194,7 +215,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stop()
         desktop.clear()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
-        NSStatusBar.system.removeStatusItem(status)
+        if let status { NSStatusBar.system.removeStatusItem(status) }
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
@@ -205,8 +226,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if hidden { toggle() }
+        reopen()
         return false
+    }
+
+    private func reopen() {
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        if hidden { toggle() }
     }
 
     @objc private func suspend() {
@@ -253,7 +279,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard showCat && trackingPointer && !hidden && !sleeping else { return }
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, self.showCat, !self.hidden else { return }
+            guard let self, self.showCat, !self.hidden, !self.menuOpen else { return }
             if self.follows { self.motion.scroll(Float(event.scrollingDeltaY)) }
             if self.sheFollows { self.company.herMotion.scroll(Float(event.scrollingDeltaY)) }
         }
@@ -319,7 +345,14 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
-        let pt = NSEvent.mouseLocation
+        // Keep the pets moving while AppKit tracks the menu. The menu owns
+        // the pointer and modifiers until the selection click is released.
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0
+        if !pressed { waitForMouseUp = false }
+        let trackingMenu = menuOpen || waitForMouseUp
+        if !trackingMenu { lastPointer = NSEvent.mouseLocation }
+        let pt = lastPointer ?? NSEvent.mouseLocation
+        let modifiers: NSEvent.ModifierFlags = trackingMenu ? [] : NSEvent.modifierFlags
         if (showCat && trackingPointer) || !screens.contains(where: { $0 == habitat }) {
             let screen = display(at: pt)
             if screen != habitat {
@@ -337,8 +370,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let conserve =
             process.isLowPowerModeEnabled
             || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-        if showDuck && !menuOpen {
-            let touching = NSEvent.modifierFlags.contains(.option)
+        if showDuck {
+            let touching = modifiers.contains(.option)
             let available = !trackingPointer && company.meeting == nil && company.requested == nil
                 && motion.action == nil && motion.antic == nil && !desktop.cleaning
                 && (ameliaPanel == nil || company.herMotion.action == nil && company.herMotion.antic == nil)
@@ -359,23 +392,24 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
             return
         }
-        let down = NSEvent.pressedMouseButtons & 1 != 0 && !menuOpen
-        let hold = NSEvent.modifierFlags.contains(.option)
+        let down = pressed && !trackingMenu
+        let hold = modifiers.contains(.option)
         let cleaned = desktop.update(
-            pt, option: hold && !down && !NSEvent.modifierFlags.contains(.shift), now: now, reduced: reduced)
+            pt, option: hold && !down && !modifiers.contains(.shift), now: now, reduced: reduced,
+            trackingMenu: trackingMenu)
         if cleaned { motion.cleanedUp() }
         motion.allowsMoreMesses = desktop.allowsMoreMesses
         let before = motion.state
-        let inspect = NSEvent.modifierFlags.contains(.shift)
+        let inspect = modifiers.contains(.shift)
         let near = abs(pt.x - motion.feet.x) < 99 * s && (-15 * s...134 * s).contains(pt.y - motion.feet.y)
-        let interact = !menuOpen && !desktop.cleaning && !wander.inFlight && screen.frame.contains(pt)
+        let interact = !trackingMenu && !desktop.cleaning && !wander.inFlight && screen.frame.contains(pt)
         let together = ameliaPanel != nil
         let herFeet = company.herMotion.feet
         let herDistance = hypot(pt.x - herFeet.x, pt.y - herFeet.y - 49 * s)
         let hisDistance = hypot(pt.x - motion.feet.x, pt.y - motion.feet.y - 53 * s)
         let pairFollows = follows && sheFollows
         let chooseHer =
-            together && !menuOpen && !desktop.cleaning
+            together && !trackingMenu && !desktop.cleaning
             && (sheFollows ? !follows || herDistance < hisDistance
                 : !company.herWalk.inFlight && herDistance < 74 * s && herDistance < hisDistance)
         let pet = hold && (pairFollows || !chooseHer && (follows || interact && (near || inspect)))
@@ -393,7 +427,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     || showDuck && duck.chasing,
                 midnight: midnight)
         }
-        if showDuck && duck.chasing && !reduced && !pet && !tap && !trackingPointer && !menuOpen {
+        if showDuck && duck.chasing && !reduced && !pet && !tap && !trackingPointer {
             let floor = Perch.floor(screen.visibleFrame, s)
             plans.scale = s
             plans.roaming = true
@@ -508,23 +542,19 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             width: 304 * s, height: 168 * s)
         let changed = panel.frame != rect
         if changed { panel.setFrame(rect, display: false) }
-        // The menu hides the panel. Continue tracking so it reappears in
-        // the right place, but skip the GPU work until the menu closes.
         let needsFrame = changed || refresh || (!reduced && now - painted >= 0.84 / rate)
-        if !menuOpen && (needsFrame || painted == 0) {
+        if needsFrame || painted == 0 {
             companion.render(pose, partner: partner)
             painted = now
         }
-        let alpha: CGFloat = menuOpen ? 0 : (dragging ? 0.53 : 1)
+        let alpha: CGFloat = dragging ? 0.53 : 1
         if panel.alphaValue != alpha { panel.alphaValue = alpha }
     }
 
     private func drawDuck(now: Double, scale s: CGFloat, conserve: Bool, screen: NSScreen) {
         guard let panel = duckPanel, let view = panel.contentView as? GridView<DuckPose> else { return }
-        let alpha: CGFloat = menuOpen ? 0 : 1
-        if panel.alphaValue != alpha { panel.alphaValue = alpha }
         let fps: Double = duck.quiet ? 8 : (conserve ? 24 : 30)
-        guard !menuOpen, lastDuck == 0 || (!reduced && now - lastDuck >= 0.84 / fps) else { return }
+        guard lastDuck == 0 || (!reduced && now - lastDuck >= 0.84 / fps) else { return }
         let size = DuckPose.size
         let density = screen.backingScaleFactor
         let box = NSRect(
@@ -561,12 +591,10 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         offset: delta + fish.pose.snout, rush: fish.pose.effort, display: fish.pose.spread,
                         curious: fish.courting) : nil
             }
-            if !menuOpen
-                && (lastSwim == 0
-                    || (reduced
-                        ? oldCenter != fish.center || fishPanel.frame.width != 158 * s
-                        : now - lastSwim >= 0.84 / fps))
-            {
+            let needsFrame = reduced
+                ? oldCenter != fish.center || fishPanel.frame.width != 158 * s
+                : now - lastSwim >= 0.84 / fps
+            if lastSwim == 0 || needsFrame {
                 let box = NSRect(
                     x: fish.center.x - 79 * s, y: fish.center.y - 63.8 * s, width: 158 * s, height: 127.6 * s)
                 if fishPanel.frame != box { fishPanel.setFrame(box, display: false) }
@@ -574,8 +602,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if !fishPanel.isVisible { fishPanel.orderFrontRegardless() }
                 lastSwim = now
             }
-            let opacity: CGFloat = menuOpen ? 0 : 1
-            if fishPanel.alphaValue != opacity { fishPanel.alphaValue = opacity }
         }
     }
 
@@ -934,6 +960,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func installMenu() {
+        let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        self.status = status
         let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { _ in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
             for sign: CGFloat in [-1, 1] {
@@ -1012,7 +1040,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         updates.refresh(menu)
         menuOpen = true
-        desktop.pause(true)
         if let all = menu.items.first(where: { $0.action == #selector(toggle) }) {
             let multiple = [showCat, showFish, showDuck].filter { $0 }.count > 1
             all.isHidden = !hidden && !multiple
@@ -1120,11 +1147,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func menuDidClose(_ menu: NSMenu) {
         menuOpen = false
-        lastDuck = 0
-        desktop.pause(!showCat || hidden || sleeping)
-        lastSwim = 0
-        lastAmelia = 0
-        lastPaint = 0
+        waitForMouseUp = NSEvent.pressedMouseButtons & 1 != 0
     }
 
     @objc private func resize(_ sender: NSMenuItem) {

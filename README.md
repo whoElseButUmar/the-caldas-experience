@@ -154,7 +154,7 @@ Each mark uses a small transparent window that redraws only when needed. Once th
 
 Choose **Play with Caldas** from the menu bar. The four toys run for 12 seconds each. Hold Option to keep Caldas in place and move the feather, butterfly or laser around the cat. Moving sideways nudges the ball of yarn. Choose **Stop Playing** to stop early.
 
-If you choose **Hide All Pets**, reopening the running app brings the visible pets back. Pets you hid individually stay hidden.
+The pets stay visible while you browse the cat menu. Reopening the app uses the running session. If you chose **Hide All Pets**, reopening brings back the pets you had on screen. Pets you hid individually stay hidden.
 
 Cat Sounds defaults to off. It adds a purr during petting and a short chirrup for double-clicks, high fives and treats.
 
@@ -187,7 +187,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 
 | Command | What it does |
 | --- | --- |
-| `./check.sh` | Checks 30 Ducky actions, planted feet, 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes and tail stability. Use a logged-in Mac desktop. |
+| `./check.sh` | Checks 30 Ducky actions, planted feet, 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes, menu visibility, duplicate launches, update handoff and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
 | `./render-check.sh` | Checks framing, face and jaw movement, and pixel differences from full detail at each size. |
 | `./duck-review.sh` | Renders six poses per action to `.build/ducky-*.png` and checks sampled frames for clipping at the edges. |

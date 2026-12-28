@@ -34,6 +34,7 @@ final class Service: NSObject, NSXPCListenerDelegate, CaldasUpdating {
                 try await installer.install(archive, version: version) { url in
                     let config = NSWorkspace.OpenConfiguration()
                     config.createsNewApplicationInstance = true
+                    config.arguments = ["--caldas-update"]
                     config.activates = false
                     let running = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
                     guard let running, running.processIdentifier != pid else { return false }

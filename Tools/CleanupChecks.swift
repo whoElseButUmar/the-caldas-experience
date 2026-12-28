@@ -42,8 +42,12 @@ import simd
                 }
             }
             precondition(drawn, "Invisible mark for \(kind)")
+            let cleaned = desktop.update(center!, option: true, now: now, reduced: false, trackingMenu: true)
+            precondition(!cleaned && !desktop.cleaning && panel.isVisible)
             desktop.pause(true)
+            precondition(!panel.isVisible)
             desktop.pause(false)
+            precondition(panel.isVisible)
             func move(_ x: CGFloat, _ y: CGFloat, _ option: Bool = true) -> Bool {
                 now += 0.05
                 return desktop.update(

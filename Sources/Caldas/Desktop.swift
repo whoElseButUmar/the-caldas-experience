@@ -197,7 +197,7 @@ final class Desktop {
     }
 
     @discardableResult
-    func update(_ pt: CGPoint, option: Bool, now: Double, reduced: Bool) -> Bool {
+    func update(_ pt: CGPoint, option: Bool, now: Double, reduced: Bool, trackingMenu: Bool = false) -> Bool {
         if !option { waitForRelease = false }
         guard !paused, !spots.isEmpty else { return false }
         spots.removeAll { spot in
@@ -209,6 +209,11 @@ final class Desktop {
             }
             spot.view.finish = t
             spot.view.needsDisplay = true
+            return false
+        }
+        if trackingMenu {
+            focus?.reset()
+            focus = nil
             return false
         }
         let held = option && !waitForRelease

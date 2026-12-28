@@ -16,3 +16,11 @@ swiftc Tools/Updater/{Release,Installer}.swift Tools/UpdateChecks.swift -o .buil
 .build/update-checks
 swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,GridRenderer,DuckRenderer,Ducky}.swift Tools/DuckChecks.swift -o .build/duck-checks
 .build/duck-checks
+swiftc Sources/Caldas/PetSession.swift Tools/SessionChecks.swift -o .build/session-checks
+.build/session-checks
+mkdir -p .build/menu-check
+swiftc -parse-as-library -emit-library -emit-module -module-name Caldas -enable-testing \
+    Sources/Caldas/*.swift -o .build/menu-check/libCaldas.dylib
+swiftc -parse-as-library -I .build/menu-check -L .build/menu-check -lCaldas \
+    Tools/MenuChecks.swift -o .build/menu-check/menus
+.build/menu-check/menus -hideDucky NO -hideAmelia NO -hideCaldas NO -hideFinnegan NO -separateActivities YES
