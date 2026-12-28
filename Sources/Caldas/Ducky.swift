@@ -79,9 +79,7 @@ struct Ducky {
         return CGFloat(window(age, 0, duration - 0.6, 0.48))
     }
     var sayingHello: Bool { trick == .bow }
-    var quacking: Bool {
-        ![.preen, .pea, .nibble, .yawn, .peck].contains(trick) && pose.bill >= 0.32
-    }
+    private(set) var quacking = false
     var swimmingAfterFish: Bool { trick == .fish && age >= 0 && age < duration - 0.6 }
     var quiet: Bool {
         (trick == .nap || trick == .snuggle && pose.crouch > 0.96)
@@ -151,6 +149,7 @@ struct Ducky {
         if reduced {
             passOver = false
             pose = DuckPose()
+            quacking = false
             walk = DuckWalk()
             velocity = 0
             feet.y = ground
@@ -218,7 +217,15 @@ struct Ducky {
         var prop: Float = 0, propX: Float = 0, propY: Float = 0, spin: Float = 0
         var watch = pointer
         let bob = sin(t * 7.6)
-        let quack = window(t, 0.24, 0.56, 0.11) + window(t, 0.71, 1.08, 0.13)
+        var tongue: Float = 0, swallow: Float = 0, peaDepth: Float = 0
+        // The sound peaks early. Let the jaw glide closed after the attack.
+        func syllable(_ start: Float, _ rise: Float, _ fall: Float) -> Float {
+            let elapsed = t - start
+            return ease(elapsed / rise) * (1 - ease((elapsed - rise) / fall))
+        }
+        let first = syllable(0.29, 0.081, 0.245)
+        let second = syllable(0.735, 0.105, 0.315)
+        let quack = 0.66 * first + 0.86 * second
         switch trick {
         case .waddle, .parade:
             goal = destination
@@ -227,9 +234,11 @@ struct Ducky {
             tilt = 0.06 * bob
         case .squeak:
             bill = quack
-            pitch = 0.22 * quack
-            tilt = sin(t * 3.4) * 0.21
+            pitch = 0.12 * first + 0.19 * second - 0.062 * syllable(0.13, 0.12, 0.15)
+            tilt = sin(t * 3.4) * 0.17
             flap = 0.37 * quack
+            tongue = 0.46 * first + 0.72 * second
+            swallow = 0.4 * syllable(1.15, 0.13, 0.21)
         case .hop:
             for start: Float in [0.15, 0.87, 1.49] {
                 let u = limit((t - start - 0.17) / 0.39)
@@ -254,7 +263,9 @@ struct Ducky {
             tilt = 0.22 * clean
             flap = 0.28 * clean
             eyes = clean
-            bill = 0.34 * max(0, bob) * clean
+            let comb = max(0, sin(15.4 * t + 0.31 * bob))
+            bill = clean * (0.08 + 0.23 * comb)
+            tongue = comb * 0.46
         case .nap:
             crouch = 0.92
             eyes = 1
@@ -283,7 +294,9 @@ struct Ducky {
                 reach += dip
                 pitch -= dip * 1.16
                 crouch += 0.93 * dip
-                bill += window(t, start + 0.1, start + 0.31, 0.087) * 0.45
+                bill += 0.41 * syllable(start + 0.035, 0.115, 0.135)
+                tongue += 0.62 * syllable(start + 0.1, 0.081, 0.12)
+                swallow += 0.57 * syllable(start + 0.29, 0.12, 0.23)
             }
             lean = 0.78 * reach
             glance = 0.23 * cos(t * 3.8)
@@ -291,7 +304,8 @@ struct Ducky {
             let intake = window(t, 0.16, 1.16, 0.35)
             let sneeze = window(t, 1, 1.43, 0.14)
             pitch = 0.52 * intake - 0.78 * sneeze
-            bill = 0.42 * intake + 0.82 * sneeze
+            bill = 0.16 * intake + 0.79 * sneeze
+            tongue = -0.45 * intake + 0.72 * sneeze
             eyes = window(t, 0.9, 1.64, 0.13)
             crouch = sneeze
             flap = window(t, 1.02, 1.9, 0.24) * 0.58
@@ -330,11 +344,15 @@ struct Ducky {
             flap = 0.35 + 0.22 * sin(17 * t)
             bill = 0.28
         case .yawn:
-            bill = window(t, 0.5, 2.92, 0.67)
-            eyes = window(t, 0.34, 3.04, 0.64)
-            pitch = bill * 0.45 - 0.19
+            let breath = ease((t - 0.44) / 1.19) * (1 - ease((t - 2.12) / 0.67))
+            let relax = syllable(2.59, 0.29, 0.63)
+            bill = breath * (0.93 + 0.07 * cos(5.3 * (t - 1.91))) + 0.055 * relax
+            eyes = window(t, 0.39, 3.28, 0.59)
+            pitch = 0.29 * breath - 0.13 - 0.13 * relax
             flap = 0.44 * window(t, 1.19, 3.22, 0.79)
-            crouch = 0.52 * (1 - bill)
+            crouch = 0.52 * (1 - breath)
+            tongue = 0.94 * syllable(1.18, 0.83, 0.47) - 0.48 * relax
+            swallow = syllable(2.66, 0.17, 0.38)
         case .stroke:
             eyes = window(t, 0.25, duration - 0.28, 0.31)
             tilt = limit(Float((feet.x - pointer.x) / s) / 75, -0.31, 0.31) + 0.08 * bob
@@ -363,10 +381,19 @@ struct Ducky {
                 flap = 0.19 * (1 - close)
                 bill = close * 0.42 * window(t, 2.27, 2.57, 0.1)
             } else {
-                reach = close * (0.21 + 0.17 * bob)
-                bill = close * 0.92 * max(0, sin(t * 12))
-                glance = limit(Float(dx / 39), -0.65, 0.65) * close
-                altitude = max(0, (pointer.y - ground) / s - 67)
+                altitude = max(0, (pointer.y - ground) / s - 55)
+                let dy = Float((pointer.y - feet.y) / s - 55)
+                let contact = close * (1 - ease((abs(dy) - 14) / 30))
+                let cycle = t.truncatingRemainder(dividingBy: 1.41)
+                func nip(_ at: Float) -> Float {
+                    window(cycle, at, at + 0.26, 0.118)
+                }
+                let nipPair = nip(0.09) + 0.73 * nip(0.38) + 0.86 * nip(0.93)
+                reach = contact * (0.09 + 0.09 * nipPair)
+                bill = contact * 0.49 * nipPair
+                tongue = contact * 0.78 * nipPair
+                glance = limit(Float(dx / 51), -0.66, 0.66) * close
+                pitch = close * limit(dy / 54, -0.61, 0.56) + reach * 0.36
             }
         case .peek:
             let hide = window(t, 0.32, 1.53, 0.31) + window(t, 2.1, 3.24, 0.34)
@@ -379,14 +406,19 @@ struct Ducky {
             bill = window(t, 3.29, 3.62, 0.12)
             jump = 15 * window(t, 3.19, 3.71, 0.25)
         case .pea:
-            let toss = limit((t - 0.87) / 1.06)
-            let gulp = window(t, 1.89, 2.45, 0.25)
-            pitch = -0.14 + 0.5 * sin(.pi * toss) + 0.54 * gulp
-            bill = window(t, 1.52, 2.15, 0.24)
-            eyes = window(t, 2.01, 2.42, 0.13)
+            let toss = limit((t - 0.84) / 1.02)
+            let catchPea = ease((t - 1.86) / 0.19)
+            let gulp = syllable(2.07, 0.21, 0.39)
+            pitch = -0.1 + 0.33 * syllable(0.72, 0.38, 0.88) + 0.44 * gulp
+            bill = ease((t - 1.43) / 0.23) * (1 - ease((t - 1.98) / 0.17))
+            eyes = window(t, 2.02, 2.53, 0.16)
+            tongue = -0.47 * bill + 0.79 * syllable(1.94, 0.12, 0.12)
+            swallow = syllable(2.08, 0.19, 0.28)
             flap = 0.32 * sin(.pi * toss)
-            prop = window(t, 0.01, 1.99, 0.19)
-            propY = 19 * 4 * toss * (1 - toss) - 5.7 * toss
+            // Bring the pea around the tip before drawing it back over the tongue.
+            prop = ease((t - 0.01) / 0.165) * (1 - ease((t - 1.98) / 0.09))
+            peaDepth = 36.7 + 9.4 * ease(toss * 1.52) - 15.6 * catchPea
+            propY = -0.71 + 22 * 4 * toss * (1 - toss) - 8.9 * toss + 1.33 * catchPea
             propX = 6.7 * sin(.pi * toss)
         case .ball:
             let nudge = window(t, 0.43, 1.12, 0.3)
@@ -563,6 +595,7 @@ struct Ducky {
             pose.prop = prop
             pose.propX = propX
             pose.propY = propY
+            pose.peaDepth = peaDepth
         }
         pose.spin += angleDifference(spin, pose.spin) * (1 - exp(-h * 18))
         pose.spin = angleDifference(pose.spin, 0)
@@ -571,7 +604,12 @@ struct Ducky {
         pose.pitch = blend(pose.pitch, pitch * active, 14)
         pose.tilt = blend(pose.tilt, tilt * active)
         pose.blink = max(window(blinkIn, -0.18, 0, 0.08), eyes * active, pose.blink - 10 * h)
-        pose.bill = blend(pose.bill, bill * active, 27)
+        let targetBill = limit(bill * active)
+        pose.bill = blend(pose.bill, targetBill, targetBill > pose.bill ? 35 : 25)
+        pose.tongue = blend(pose.tongue, tongue * active, 18)
+        pose.swallow = blend(pose.swallow, swallow * active, 17)
+        let silent = trick == .preen || trick == .pea || trick == .nibble || trick == .yawn || trick == .peck
+        quacking = !silent && targetBill > (quacking ? 0.14 : 0.32)
         pose.step = Float(distance.truncatingRemainder(dividingBy: 48) * .pi / 24)
         pose.stride = blend(pose.stride, walking * (1 - flight))
         pose.flap = max(blend(pose.flap, flap * active, 21), flight * (0.71 + 0.29 * sin(25 * pose.time)))

@@ -41,7 +41,45 @@ import Foundation
         }
     }
 
+    private static func checkBill(_ fps: Int) {
+        let frame = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        for action in [DuckTrick.squeak, .pea, .nibble, .yawn, .preen, .peck] {
+            var bird = Ducky()
+            bird.request(action)
+            var calls = 0, bites = 0
+            var caught = false, swallowed = false
+            var peak: Float = 0
+            let duration: Double = action == .squeak ? 1.8 : action == .pea ? 3.2 : 3.8
+            for i in 0...Int(duration * Double(fps)) {
+                let now = Double(i) / Double(fps)
+                let open = bird.pose.bill > 0.19
+                let sounding = bird.quacking
+                bird.step(now: now, frame: frame, scale: 1, pointer: CGPoint(x: 173, y: 62),
+                          touched: false, caldas: nil, amelia: nil, fish: nil, canChase: false, reduced: false)
+                let p = bird.pose
+                precondition((0...1).contains(p.bill) && (-1...1).contains(p.tongue) && (0...1).contains(p.swallow))
+                if !sounding && bird.quacking { calls += 1 }
+                if !open && p.bill > 0.19 { bites += 1 }
+                peak = max(peak, p.bill)
+                if action == .pea && now > 1.82 && p.prop > 0.15 && p.peaDepth < 42 {
+                    precondition(p.bill > 0.72, "The jaw closed before the catch")
+                    caught = true
+                }
+                if p.swallow > 0.7 && p.prop == 0 { swallowed = true }
+            }
+            precondition(calls == (action == .squeak ? 2 : 0))
+            switch action {
+            case .squeak: precondition(bites == 2 && bird.pose.bill < 0.01)
+            case .yawn: precondition(bites == 1 && peak > 0.95 && swallowed && bird.pose.bill < 0.01)
+            case .pea: precondition(caught && swallowed)
+            case .nibble: precondition(bites >= 5 && peak < 0.5)
+            default: break
+            }
+        }
+    }
+
     static func main() {
+        for fps in [15, 24, 30, 60, 120] { checkBill(fps) }
         for scale: CGFloat in [0.625, 1, 1.5, 2] {
             for fps in [15, 30, 60] {
                 let frame = CGRect(x: -1440, y: 41, width: 1440, height: 812)

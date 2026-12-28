@@ -12,7 +12,7 @@ struct DuckPose: GridPose {
     var rightZ: Float = 0, rightY: Float = 0, rightToe: Float = 0, rightX: Float = 0
 
     var spin: Float = 0, balance: Float = 0, prop: Float = 0, propX: Float = 0
-    var propY: Float = 0
+    var propY: Float = 0, tongue: Float = 0, swallow: Float = 0, peaDepth: Float = 0
 
     static func fibers(_ tier: Int) -> Int { [14500, 27500, 47500, 78000][tier] }
 
@@ -26,7 +26,9 @@ struct DuckPose: GridPose {
         switch part {
         case 0, 1: return (n, n * 2)
         case 14, 15: return (n, n * 2)
-        case 2...7, 16...17: return (n / 2, n)
+        case 2...5, 16...17: return (n / 2, n)
+        case 6, 7: return (max(20, n), max(24, n))
+        case 22, 23: return (max(16, n / 2), max(16, n))
         case 18, 19: return (n, 16)
         case 24: return (1, 1)
         default: return (8, 12)
@@ -41,7 +43,7 @@ struct DuckPose: GridPose {
         float time,yaw,glance,pitch,tilt,blink,bill,step,stride,flap,crouch,jump,carry,wag,lean,tuft,height;
         float fluff,reach,spread,roll,bob,shift,counter;
         float4 leftFoot,rightFoot;
-        float spin,balance,prop,propX,propY;
+        float spin,balance,prop,propX,propY,tongue,swallow,peaDepth;
     };
     struct Sample {
         float4 position [[position]];
@@ -74,10 +76,11 @@ struct DuckPose: GridPose {
         float rise=f.bob-7.3*f.crouch;
         float3 p=s;
         local=s;
-        bool head=(id==1 || (id>=4 && id<=12));
+        bool head=(id==1 || (id>=4 && id<=12) || id==22 || id==23);
         if(id==0) {
             p*=float3(27.8-1.6*s.y,24.8+breath,35.4-2.2*s.y);
             p.y+=37.-2.9*s.z;
+            p.z+=1.8*f.swallow*smoothstep(.56,1.,s.z)*smoothstep(32.,46.,p.y);
             p.z+=6.1*s.y-6.8;
             local=p;
         } else if(id==1) {
@@ -98,16 +101,48 @@ struct DuckPose: GridPose {
             p.y+=.85*f.blink*(1.-s.x*s.x);
             p.xz=rot(p.xz,-side*.61);
             p+=float3(side*15.45,.92,22.12);
-        } else if(id<=7) {
-            // The lower bill hinges at the face, leaving room for a pink tongue.
-            p*=float3((id==6 ? 10.55:9.88)*(1.+.205*s.z),id==6 ? 3.42:2.5,11.85);
-            p.y+=id==6 ? 1.2:-.9;
-            p.y+=.49*s.x*s.x-1.45*s.z+1.24*s.z*s.z;
-            if(id==7) p.y-=(1.+s.z)*3.14*f.bill;
-            p+=float3(0,-5.17,31.6);
-        } else if(id<=9) {
-            p*=float3(.84,.42,1.28);
-            p+=float3(side*3.8,-.80,32.45);
+        } else if(id<=9 || id==22 || id==23) {
+            // The lip, palate and tongue share the same hinge behind the cheeks.
+            float t=.5-.5*cos(a);
+            float x=cos(b), y=sin(b);
+            float open=saturate(f.bill);
+            float jaw=.397*open;
+            float lift=.073*open;
+            float2 pivot=float2(-5.3,19.);
+            if(id==6 || id==7) {
+                bool top=id==6;
+                float r=sqrt(saturate(1.-powr(abs(2.*t-1.),3.6)));
+                float width=(top ? 10.6:10.05)*r*(.88+.12*smoothstep(.18,.76,t));
+                float z=18.+(top ? 24.:23.48)*t;
+                float rim=-5.6-1.26*t+.59*t*t+1.32*x*x*r*r+.40*smoothstep(.82,1.,t);
+                float crown=2.1+4.62*(1.-smoothstep(.08,.65,t));
+                float thick=top ? (y>0. ? crown:.43) : (y>0. ? .35:2.26);
+                float h=r*thick*y;
+                p=float3(width*x,rim+h+(top ? .22:-.30),z);
+                local=float3(p.x,y,z);
+                p.yz=pivot+rot(p.yz-pivot,top ? -lift:jaw);
+            } else if(id==22 || id<=9) {
+                // The lining runs from the palate down to the inside of the jaw.
+                float across=id==22 ? 2.*u-1. : side;
+                float z=id==22 ? 27.46+.43*across*across : 18.+9.89*u;
+                float w=(id==22 ? 8.22 : 8.22*sqrt(u))*(1.-.068*sin(3.14159*v));
+                float cheek=abs(across);
+                float h=-6.02+.62*cheek*cheek;
+                p=float3(across*w,h,z);
+                p.y+=mix(.81,-.87,v);
+                p.z-=.61*sin(3.14159*v);
+                p.yz=pivot+rot(p.yz-pivot,mix(-lift,jaw,v));
+                local=float3(cheek,v,z);
+            } else {
+                float r=sqrt(saturate(1.-powr(abs(2.*t-1.),3.)));
+                float reach=clamp(f.tongue,-1.,1.);
+                float z=19.+t*(19.3+2.4*reach-3.4*f.swallow);
+                float arch=(1.16+.63*t*t)*smoothstep(.0,.47,t);
+                arch+=(.88*y-.21*exp(-19.*x*x))*r;
+                p=float3(6.42*r*x,-6.51+open*(arch+1.08*reach*t*t)+.19*y*r,z);
+                local=float3(x,y,t);
+                p.yz=pivot+rot(p.yz-pivot,jaw);
+            }
         } else if(id<=12) {
             float i=float(id)-11., t=.5+.5*s.y;
             p*=float3(1.52-1.1*t,5.,1.4);
@@ -159,18 +194,13 @@ struct DuckPose: GridPose {
             p.xy=rot(p.xy,.16+f.lean*.27+.035*sin(f.time*4.));
             p+=float3(0.,31.,34.2);
             p=mix(float3(-22,32,5),p,f.carry);
-        } else if(id<=23) {
-            p*=id==22 ? float3(8.7,1.38+2.35*f.bill,9.8) : float3(5.9,1.,6.8);
-            p+=float3(0.,-5.5-f.bill*(id==22 ? 2.5:3.9),id==22 ? 31.1:34.2);
-            p.z-=10.*(1.-f.bill);
-            head=true;
         }
 
         if(id==25) {
             if(f.prop>0.) {
                 head=true;
-                p*=3.7*f.prop;
-                p+=float3(f.propX,.9+f.propY,39.);
+                p*=3.29*f.prop;
+                p+=float3(f.propX,f.propY,f.peaDepth);
             } else {
                 local.xy=rot(local.xy,(f.propX-24.)/9.);
                 p*=-9.*f.prop;
@@ -239,6 +269,7 @@ struct DuckPose: GridPose {
         len*=1.+.18*lock.y+f.fluff*.48;
         if(id==1) {
             len*=mix(1.,.115,face);
+            len*=1.-.93*smoothstep(.89,.955,n.z)*(1.-smoothstep(-.13,-.02,y));
             len*=1.-.68*chin;
         }
         if(id==0) len*=1.-.6*f.carry*smoothstep(.43,.86,n.z);
@@ -323,8 +354,35 @@ struct DuckPose: GridPose {
             c=float3(.058,.034,.021)+float3(.16,.106,.06)*smoothstep(.49,.81,length(n.xy));
             c+=float3(.11,.097,.09)*max(0.,-n.y)+.042*key;
             c+=(sparkle+.22*powr(spec,9.))*(1.-in.lid);
+        } else if(id==6 || id==7) {
+            bool top=id==6;
+            float z=p.z;
+            float outside=top ? p.y:-p.y;
+            float border=smoothstep(-.42,-.09,outside);
+            float tip=smoothstep(38.7,42.,z);
+            float3 honey=mix(float3(.91,.335,.075),float3(1.,.735,.26),.12+.87*key);
+            honey*=.82+.18*smoothstep(23.,29.,z);
+            honey+=.14*powr(spec,23.)+.055*rim;
+            if(top) {
+                float nail=tip*(1.-smoothstep(2.1,3.8,abs(p.x)));
+                honey=mix(honey,float3(1.,.72,.37),.43*nail);
+                float2 q=float2((abs(p.x)-3.94)-.17*(z-30.35),z-30.35)/float2(.78,1.19);
+                float pit=length(q);
+                honey+=.10*exp(-21.*(pit-1.)*(pit-1.));
+                honey=mix(honey,float3(.34,.115,.044)+.14*saturate(q.y),1.-smoothstep(.54,1.06,pit));
+            } else {
+                honey*=.87;
+            }
+            float3 lining=mix(float3(.24,.047,.045),float3(.73,.27,.16),smoothstep(26.,41.,z));
+            c=mix(lining,honey,border);
+            if(!top) c+=float3(.11,.068,.02)*exp(-42.*outside*outside);
         } else if(id==8 || id==9 || id==22) {
-            c=float3(.38,.117,.031)+.1*key;
+            c=mix(float3(.225,.042,.054),float3(.56,.16,.093),powr(p.x,5.)*.75);
+            c*=.78+.22*sin(p.y*3.14);
+        } else if(id==23) {
+            float pink=smoothstep(.35,1.,p.z);
+            c=mix(float3(.42,.075,.09),float3(1.,.47,.45),pink)*(.72+.28*key);
+            c+=.16*powr(spec,13.);
         } else if(id==25) {
             if(abs(in.lid)<.02) discard_fragment();
             float stripe=1.-smoothstep(.20,.27,abs(p.y));

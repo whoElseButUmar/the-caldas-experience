@@ -34,7 +34,7 @@ If you have 1.6.5 or earlier, install the latest DMG once to get these controls.
 
 Ducky has a soft yellow coat, a tuft that bobs as he walks and a habit of stealing the butter knife. He picks his own games. To choose one of his 30 actions, open **Ducky** in the cat menu. Games with other pets appear when those pets are visible.
 
-Hold **Option** and move the pointer over his head for scritches, his bill for a nibble or his belly for a tickle.
+Hold **Option** and move the pointer over his head for scritches, his bill for a nibble or his belly for a tickle. Try **Quack Twice**, **Little Habits → Big Yawn** or **Games and Tricks → Catch a Pea** to see how Ducky moves his bill and tongue.
 
 - **Little Habits** includes a feather shake, a one-wing stretch and a tiny sneeze.
 - **Games and Tricks** lets him catch a pea, nudge a striped ball or race along the Dock.
@@ -197,6 +197,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 | `./preview.sh .build/Couple.mp4 --kittens` | Renders a short selection of shared routines and two stills. The movie skips the wait before Amélia joins Caldas. |
 | `./preview.sh .build/Activities.mp4 --review` | Films all 39 shared activities from approach through exit. The chapter list and joint positions go in `.build/Activities/`. |
 | `./preview.sh .build/Ducky.mp4 --ducky` | Renders Ducky’s portrait and a silent movie with both chases. |
+| `./preview.sh .build/Ducky-Close-Up.mp4 --bill` | Shows the bill and tongue during quacks, nibbles, a sneeze, two pea catches and a yawn. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
 
 ## Resource use
@@ -205,10 +206,10 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 
 | Size | Caldas’s fur triangles | Finnegan’s total triangles | Ducky’s total triangles |
 | --- | ---: | ---: | ---: |
-| Tiny | 390,501 | 7,808 | 23,782 |
-| Small | 585,753 | 12,320 | 40,494 |
-| Medium | 1,138,965 | 18,304 | 64,974 |
-| Large | 1,301,670 | 27,840 | 106,738 |
+| Tiny | 390,501 | 7,808 | 25,830 |
+| Small | 585,753 | 12,320 | 42,510 |
+| Medium | 1,138,965 | 18,304 | 67,278 |
+| Large | 1,301,670 | 27,840 | 110,450 |
 
 The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. The kittens share the same 3D model and renderer. Hiding Amélia releases her panel. Hiding both kittens also releases their renderer. When Finnegan swims alone, the app also stops checking for windows to jump onto and listening for scroll events. Hiding all four pets stops the timer and removes the scroll monitor. Display sleep pauses all four pets. Ducky uses a separate panel that redraws up to 30 times per second during play and about eight times per second during naps.
 

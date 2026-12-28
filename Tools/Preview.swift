@@ -359,6 +359,11 @@ struct Preview {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
         let renderer = try Renderer()
+        if CommandLine.arguments.contains("--bill") {
+            guard url.pathExtension == "mp4" else { throw ExportError.path }
+            try bill(url, renderer)
+            return
+        }
         if CommandLine.arguments.contains("--ducky") {
             guard url.pathExtension == "mp4" else { throw ExportError.path }
             try ducky(url, renderer)
@@ -682,6 +687,49 @@ extension Preview {
 }
 
 extension Preview {
+    // Shoot the same poses from multiple angles so the tip and hinge stay visible.
+    static func bill(_ url: URL, _ renderer: Renderer) throws {
+        let duck = try GridRenderer<DuckPose>(device: renderer.gpu)
+        let width = 1280, height = 720
+        let bg = Studio.backdrop(width, height, portrait: true)
+        let movie = try Movie(url, width, height, 30)
+        let frame = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        var index = 0
+        let shots: [(DuckTrick, Int, Float)] = [
+            (.squeak, 54, 0), (.pea, 93, 1.12), (.nibble, 70, 0.28),
+            (.sneeze, 79, -0.38), (.pea, 92, 0.1), (.yawn, 120, 0.32),
+        ]
+        for (trick, count, angle) in shots {
+            var bird = Ducky()
+            bird.request(trick)
+            for i in 0..<count {
+                try autoreleasepool {
+                    let t = Double(i) / 30
+                    bird.step(now: t, frame: frame, scale: 1, pointer: CGPoint(x: 173, y: 62),
+                              touched: false, caldas: nil, amelia: nil, fish: nil, canChase: false, reduced: false)
+                    var pose = bird.pose
+                    pose.yaw += angle
+                    let shot = raster(width, height) { c in
+                        c.interpolationQuality = .high
+                        c.draw(bg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                        let img = duck.snapshot(pose, width: 1540, height: 1360)
+                        let pan = CGFloat(21 * sin(angle))
+                        let zoom: CGFloat = trick == .pea ? 8.2 : 8.95
+                        c.translateBy(x: 640, y: 360)
+                        c.scaleBy(x: zoom, y: zoom)
+                        c.draw(img, in: CGRect(x: -77 - pan, y: -75, width: 154, height: 136))
+                    }
+                    if index == 27 {
+                        try save(shot, url.deletingPathExtension().appendingPathExtension("png"))
+                    }
+                    try movie.append(shot, index: index)
+                    index += 1
+                }
+            }
+        }
+        try movie.finish()
+    }
+
     static func ducky(_ url: URL, _ renderer: Renderer) throws {
         let duck = try GridRenderer<DuckPose>(device: renderer.gpu)
         let fins = try FinRenderer(device: renderer.gpu)
