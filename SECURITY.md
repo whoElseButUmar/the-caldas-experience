@@ -12,7 +12,25 @@ The pets use pointer position, mouse button and modifier states, display boundar
 
 The pets chase a pointer copy by default. **Allow Moving My Pointer** lets a pet carry the real pointer during a requested game or a spontaneous chase. Spontaneous chases need six seconds of pointer inactivity. The app checks recent input and mouse buttons, limits each carry to the current display and stops on user input or after 3.5 seconds. It never generates clicks or disables input.
 
-Keep the packaged DLLs alongside the executable. The app loads the engine from the application directory and restricts dependency lookup to that directory and Windows system files. **View Releases on GitHub** opens your browser for manual updates. The app makes no network requests.
+Keep the packaged DLLs alongside the executable. The app loads the engine from the application directory and restricts dependency lookup to that directory and Windows system files. **View Releases on GitHub** opens your browser.
+
+### Windows updates
+
+The updater contacts GitHub only for **Check for Updates…** or when **Install Updates Automatically** is on. Automatic updates are off by default. They check once a day while the app is running. GitHub receives normal HTTPS request information such as your IP address. Pet activity and preferences stay on the PC.
+
+The helper runs under the current account for one check. It verifies the Windows release list with a built-in P-256 public key. The signed record binds a stable version to SHA-256 hashes for the x64 and Arm64 ZIPs. The helper checks for a newer version, verifies the chosen ZIP before extraction and checks the packaged version and processor type. It stages the files beside the app, then asks the current copy to exit. It keeps backups while replacing files and tries to restore the previous version if replacement or launch fails. This update signature is separate from Windows publisher signing.
+
+### Publishing a Windows update
+
+Publish the tested installer and both portable ZIPs on GitHub under `windows-vX.Y.Z` with `--latest=false`. Keep the existing asset names. Verify the public asset hashes against the tested files. Then run the following commands on the release Mac with the correct version and download directory.
+
+```sh
+mkdir -p .build/update updates
+swiftc -swift-version 6 -parse-as-library Tools/SignWindows.swift -o .build/update/sign
+.build/update/sign X.Y.Z /path/to/verified/downloads updates/windows.txt
+```
+
+Commit the signed record to `main` only after the assets are public. This triggers a live upgrade check for both architectures. The signing key is stored outside the repository in `~/Library/Application Support/Caldas Release Signing/windows-p256.key`. Back it up securely. Existing clients trust the matching public key.
 
 ## Mac
 

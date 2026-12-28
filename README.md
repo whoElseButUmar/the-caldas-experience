@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg"><img src="docs/download-mac.png" alt="Download for Mac (.dmg)" width="282"></a><br>
   macOS 13 or later · Apple silicon &amp; Intel<br><br>
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.0.0/The-Caldas-Experience-Setup-x64.exe"><strong>Download for Windows (.exe)</strong></a> ·
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.1.0/The-Caldas-Experience-Setup-x64.exe"><strong>Download for Windows (.exe)</strong></a> ·
   <a href="Windows/README.md">Arm64, portable builds and Windows guide</a><br>
   Windows 10 &amp; 11 · Free &amp; open source
 </p>
@@ -77,6 +77,10 @@ shasum -a 256 -c The-Caldas-Experience.dmg.sha256
 - **Keep just your favorites.** Hide individual pets in the cat menu. The app remembers who stayed.
 
 The pets use window positions and pointer movement to get around. They don’t capture your screen, read your clipboard or collect analytics. [Security and privacy](SECURITY.md)
+
+## Windows updates
+
+From 2.1.0, open the cat near the clock and choose **Install Updates Automatically**. The app checks daily while open and restarts after a verified update. For a one-time check, choose **Check for Updates…**. [Windows update instructions](Windows/README.md#updates)
 
 ## Mac updates
 
