@@ -95,7 +95,8 @@ jobs:
         run: |
           New-Item -ItemType Directory installers | Out-Null
           foreach ($arch in 'x64','arm64') {
-            $argsList = if ($arch -eq 'arm64') { @('/DArm=1') } else { @() }
+            $argsList = @()
+            if ($arch -eq 'arm64') { $argsList += '/DArm=1' }
             Expand-Archive "packages\Windows-$arch\The-Caldas-Experience-$arch.zip" -DestinationPath .build\windows
             & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" @argsList Windows\Setup.iss
             if ($LASTEXITCODE) { throw "Setup build failed for $arch" }
