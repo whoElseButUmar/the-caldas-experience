@@ -240,186 +240,41 @@ private let bettaSource = """
     }
     """
 
-final class FinRenderer {
-    let gpu: MTLDevice
-    private let queue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
-    private let state: MTLDepthStencilState
-    private let grid: MTLBuffer
-    private let levels: [Range<Int>]
-    func detail(width: Int) -> Range<Int> {
-        levels[width < 370 ? 0 : width < 600 ? 1 : width < 810 ? 2 : 3]
-    }
-    private var depth: MTLTexture?
-
-    init(device: MTLDevice) throws {
-        gpu = device
-        let library = try device.makeLibrary(source: bettaSource, options: nil)
-        let d = MTLRenderPipelineDescriptor()
-        d.vertexFunction = library.makeFunction(name: "swim")
-        d.fragmentFunction = library.makeFunction(name: "silk")
-        d.colorAttachments[0].pixelFormat = .bgra8Unorm
-        d.colorAttachments[0].isBlendingEnabled = true
-        d.colorAttachments[0].sourceRGBBlendFactor = .one
-        d.colorAttachments[0].sourceAlphaBlendFactor = .one
-        d.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        d.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        d.depthAttachmentPixelFormat = .depth32Float
-        pipeline = try device.makeRenderPipelineState(descriptor: d)
-        let z = MTLDepthStencilDescriptor()
-        z.depthCompareFunction = .less
-        z.isDepthWriteEnabled = true
-        // The veil needs more samples across its rays than along them.
-        // Encode each vertex directly in the index, eliminating a UV buffer.
-        var indices = [UInt32]()
-        var ranges = [Range<Int>]()
-        for tier in 0..<4 {
-            let start = indices.count
-            for part in 0..<12 {
-                let cols: Int
-                let rows: Int
-                switch part {
-                case 0:
-                    cols = [32, 40, 48, 64][tier]
-                    rows = [20, 24, 32, 40][tier]
-                case 1...3:
-                    cols = [12, 16, 20, 24][tier]
-                    rows = [64, 80, 96, 120][tier]
-                case 4...5:
-                    cols = [8, 10, 12, 16][tier]
-                    rows = 8
-                case 6...7:
-                    cols = [8, 10, 12, 16][tier]
-                    rows = [16, 20, 24, 32][tier]
-                case 8...9:
-                    cols = [12, 16, 20, 24][tier]
-                    rows = [12, 16, 20, 24][tier]
-                default:
-                    cols = 12
-                    rows = 12
-                }
-                let du = UInt32(960 / cols)
-                let dv = UInt32(960 / rows) << 10
-                for y in 0..<rows {
-                    for x in 0..<cols {
-                        let a = (UInt32(part) << 20) + UInt32(y) * dv + UInt32(x) * du
-                        let b = a + du
-                        indices += [a, b, a + dv, b, b + dv, a + dv]
-                    }
-                }
-            }
-            ranges.append(start..<indices.count)
-        }
-        levels = ranges
-        guard let q = device.makeCommandQueue(), let s = device.makeDepthStencilState(descriptor: z),
-            let b = device.makeBuffer(bytes: indices, length: indices.count * 4, options: [])
-        else {
-            throw CocoaError(.fileReadUnknown)
-        }
-        queue = q
-        state = s
-        grid = b
-    }
-
-    @discardableResult
-    func draw(_ pose: FinPose, to texture: MTLTexture, fullDetail: Bool = false, drawable: CAMetalDrawable? = nil)
-        -> MTLCommandBuffer?
-    {
-        if depth?.width != texture.width || depth?.height != texture.height {
-            let d = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: .depth32Float, width: texture.width, height: texture.height, mipmapped: false)
-            d.storageMode = gpu.supportsFamily(.apple1) ? .memoryless : .private
-            d.usage = .renderTarget
-            depth = gpu.makeTexture(descriptor: d)
-        }
-        guard let depth, let cmd = queue.makeCommandBuffer() else { return nil }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = texture
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.depthAttachment.texture = depth
-        pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.storeAction = .dontCare
-        guard let e = cmd.makeRenderCommandEncoder(descriptor: pass) else { return nil }
-        var frame = pose
-        e.setVertexBytes(&frame, length: MemoryLayout<FinPose>.stride, index: 0)
-        let range = detail(width: fullDetail ? Int.max : texture.width)
-        e.setRenderPipelineState(pipeline)
-        e.setDepthStencilState(state)
-        e.drawIndexedPrimitives(
-            type: .triangle, indexCount: range.count, indexType: .uint32, indexBuffer: grid,
-            indexBufferOffset: range.lowerBound * 4)
-        e.endEncoding()
-        if let drawable { cmd.present(drawable) }
-        cmd.commit()
-        if drawable == nil {
-            cmd.waitUntilCompleted()
-            precondition(cmd.status == .completed)
-        }
-        return cmd
-    }
-
-    #if OFFLINE_RENDER
-        private var output: MTLTexture?
-        func snapshot(_ pose: FinPose, width: Int, height: Int, fullDetail: Bool = false) -> CGImage {
-            if output?.width != width || output?.height != height {
-                let d = MTLTextureDescriptor.texture2DDescriptor(
-                    pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-                d.storageMode = .shared
-                d.usage = [.renderTarget, .shaderRead]
-                output = gpu.makeTexture(descriptor: d)!
-            }
-            precondition(draw(pose, to: output!, fullDetail: fullDetail) != nil)
-            var pixels = Data(count: width * height * 4)
-            pixels.withUnsafeMutableBytes {
-                output!.getBytes(
-                    $0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height),
-                    mipmapLevel: 0)
-            }
-            return CGImage(
-                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: [
-                    .byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue),
-                ],
-                provider: CGDataProvider(data: pixels as CFData)!, decode: nil, shouldInterpolate: true,
-                intent: .defaultIntent)!
-        }
-    #endif
-}
-
+typealias FinRenderer = GridRenderer<FinPose>
 #if !OFFLINE_RENDER
-    import AppKit
-
-    @MainActor
-    final class FishView: NSView {
-        private let engine: FinRenderer
-        private let canvas = CAMetalLayer()
-        init(_ gpu: MTLDevice) throws {
-            engine = try FinRenderer(device: gpu)
-            super.init(frame: CGRect(x: 0, y: 0, width: 158, height: 127.6))
-            wantsLayer = true
-            canvas.device = gpu
-            canvas.isOpaque = false
-            canvas.pixelFormat = .bgra8Unorm
-            canvas.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-            canvas.maximumDrawableCount = 2
-            canvas.minificationFilter = .linear
-            layer?.addSublayer(canvas)
-        }
-        required init?(coder: NSCoder) { nil }
-        func render(_ pose: FinPose) {
-            if canvas.frame != bounds {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                canvas.frame = bounds
-                canvas.contentsScale = 3
-                canvas.drawableSize = CGSize(width: round(bounds.width * 3), height: round(bounds.height * 3))
-                CATransaction.commit()
-            }
-            guard let target = canvas.nextDrawable() else { return }
-            engine.draw(pose, to: target.texture, drawable: target)
-        }
-    }
+    typealias FishView = GridView<FinPose>
 #endif
+
+extension FinPose: GridPose {
+    static let size = CGSize(width: 158, height: 127.6)
+    static let shader = bettaSource
+    static let vertex = "swim"
+    static let fragment = "silk"
+    static let parts = 12
+
+    static func resolution(_ part: Int, _ tier: Int) -> (Int, Int) {
+        let cols: Int
+        let rows: Int
+        switch part {
+        case 0:
+            cols = [32, 40, 48, 64][tier]
+            rows = [20, 24, 32, 40][tier]
+        case 1...3:
+            cols = [12, 16, 20, 24][tier]
+            rows = [64, 80, 96, 120][tier]
+        case 4...5:
+            cols = [8, 10, 12, 16][tier]
+            rows = 8
+        case 6...7:
+            cols = [8, 10, 12, 16][tier]
+            rows = [16, 20, 24, 32][tier]
+        case 8...9:
+            cols = [12, 16, 20, 24][tier]
+            rows = [12, 16, 20, 24][tier]
+        default:
+            cols = 12
+            rows = 12
+        }
+        return (cols, rows)
+    }
+}

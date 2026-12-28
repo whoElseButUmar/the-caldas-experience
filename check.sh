@@ -14,3 +14,5 @@ swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,Company}
 .build/company-checks
 swiftc Tools/Updater/{Release,Installer}.swift Tools/UpdateChecks.swift -o .build/update-checks
 .build/update-checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,GridRenderer,DuckRenderer,Ducky}.swift Tools/DuckChecks.swift -o .build/duck-checks
+.build/duck-checks

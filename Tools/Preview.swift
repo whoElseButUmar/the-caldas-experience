@@ -359,6 +359,11 @@ struct Preview {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
         let renderer = try Renderer()
+        if CommandLine.arguments.contains("--ducky") {
+            guard url.pathExtension == "mp4" else { throw ExportError.path }
+            try ducky(url, renderer)
+            return
+        }
         if CommandLine.arguments.contains("--review") {
             guard url.pathExtension == "mp4" else { throw ExportError.path }
             try review(url, renderer)
@@ -671,6 +676,81 @@ extension Preview {
             try log.write(to: root.appendingPathComponent("\(number).txt"), atomically: true, encoding: .utf8)
             chapters += "\(start) \(index) \(scene.rawValue)\n"
             try chapters.write(to: root.appendingPathComponent("frames.txt"), atomically: true, encoding: .utf8)
+        }
+        try movie.finish()
+    }
+}
+
+extension Preview {
+    static func ducky(_ url: URL, _ renderer: Renderer) throws {
+        let duck = try GridRenderer<DuckPose>(device: renderer.gpu)
+        let fins = try FinRenderer(device: renderer.gpu)
+        let width = 1280, height = 720
+        let bg = Studio.backdrop(width, height, portrait: false)
+        let movie = try Movie(url, width, height, 30)
+        var index = 0
+        let frame = CGRect(x: 0, y: 0, width: 828, height: 372)
+        let pointer = CGPoint(x: 217, y: 92)
+        let floor = Perch.floor(frame, 1)
+        for (trick, count) in [(DuckTrick.squeak, 53), (.hop, 67), (.parade, 104), (.kittens, 131),
+                               (.fish, 165), (.dance, 89), (.nap, 65)] {
+            var bird = Ducky(), fish = Finnegan()
+            var him = Motion(), her = Motion(amelia: true)
+            var first = Wander(), second = Wander(startingFraction: 0.64, cautious: true)
+            for i in 0..<count {
+                try autoreleasepool {
+                    let t = Double(i) / 30
+                    let pair = trick == .kittens
+                    if i == 1 { bird.request(trick) }
+                    bird.step(now: t, frame: frame, scale: 1, pointer: pointer, touched: false,
+                              caldas: pair ? him.feet : nil, amelia: pair ? her.feet : nil,
+                              fish: trick == .fish ? fish.center : nil, canChase: true, reduced: false)
+                    if pair {
+                        let a = bird.escape(for: him.feet, other: her.feet, floor: floor)
+                        let b = bird.escape(for: her.feet, other: him.feet, floor: floor)
+                        let one = first.update(frame: frame, scale: 1, ledges: [], now: t, busy: false,
+                                               touching: false, reduced: false, meeting: a)
+                        let two = second.update(frame: frame, scale: 1, ledges: [], now: t, busy: false,
+                                                touching: false, reduced: false, meeting: b)
+                        him.update(pointer: pointer, frame: frame, scale: 1, time: t, reduced: false, route: one)
+                        her.update(pointer: pointer, frame: frame, scale: 1, time: t, reduced: false, route: two)
+                    }
+                    if trick == .fish {
+                        let chest = CGPoint(x: bird.feet.x, y: bird.feet.y + 52)
+                        _ = fish.step(now: t, frame: frame, scale: 1, pointer: pointer, cat: nil,
+                                      duck: chest, reduced: false)
+                    }
+                    let wide = pair || trick == .fish
+                    let scale: CGFloat = wide ? 1.55 : (trick == .parade || trick == .hop ? 5.1 : 6)
+                    let cx = wide ? frame.midX : bird.feet.x
+                    let shot = raster(width, height) { c in
+                        c.interpolationQuality = .high
+                        let pan = wide ? 0 : cx * scale
+                        c.draw(bg, in: CGRect(x: -pan, y: 0, width: CGFloat(width * 8), height: CGFloat(height)))
+                        c.translateBy(x: 640 - cx * scale, y: pair ? 187 : 88)
+                        c.scaleBy(x: scale, y: scale)
+                        if pair {
+                            for cat in [him, her] {
+                                let img = renderer.snapshot(cat.pose, width: 912, height: 504)
+                                c.draw(img, in: CGRect(x: cat.feet.x - 152, y: cat.feet.y - 24,
+                                                      width: 304, height: 168))
+                            }
+                        }
+                        if trick == .fish {
+                            let img = fins.snapshot(fish.pose, width: 474, height: 383)
+                            c.draw(img, in: CGRect(x: fish.center.x - 79, y: fish.center.y - 63.8,
+                                                  width: 158, height: 127.6))
+                        }
+                        let image = duck.snapshot(bird.pose, width: 1232, height: 1088)
+                        c.draw(image, in: CGRect(x: bird.feet.x - 77, y: bird.feet.y - 14, width: 154, height: 136))
+                    }
+                    if trick == .parade && i == 16 {
+                        try save(shot, url.deletingPathExtension().appendingPathExtension("png"))
+                    }
+                    try movie.append(shot, index: index)
+                    index += 1
+                }
+            }
         }
         try movie.finish()
     }

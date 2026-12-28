@@ -86,6 +86,23 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastSwim: Double = 0
     private var showFish = !UserDefaults.standard.bool(forKey: "hideFinnegan")
 
+    private var duck = Ducky()
+    private var duckPanel: CompanionPanel?
+    private var showDuck: Bool { duckPanel != nil }
+    private var lastDuck: Double = 0
+    private var duckSounds = UserDefaults.standard.bool(forKey: "duckSounds")
+    private var quack: NSSound?
+
+    private func prepareDuck() {
+        guard !showDuck, let gpu = MTLCreateSystemDefaultDevice() else { return }
+        do {
+            duckPanel = CompanionPanel(view: try GridView<DuckPose>(gpu))
+            lastDuck = 0
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
     private func prepareCat() throws {
         let view = CompanionView(frame: NSRect(x: 0, y: 0, width: 304, height: 168))
         view.prepare(try Renderer())
@@ -150,10 +167,11 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         screens = NSScreen.screens
         prepareFish()
-        if !showFish || !UserDefaults.standard.bool(forKey: "hideCaldas") {
+        if !UserDefaults.standard.bool(forKey: "hideDucky") { prepareDuck() }
+        if (!showFish && !showDuck) || !UserDefaults.standard.bool(forKey: "hideCaldas") {
             do { try prepareCat() } catch {
                 NSAlert(error: error).runModal()
-                if !showFish {
+                if !showFish && !showDuck {
                     NSApp.terminate(nil)
                     return
                 }
@@ -181,6 +199,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         screens = NSScreen.screens
+        lastDuck = 0
         nextScan = 0
         desktop.arrange(screens.map { $0.visibleFrame })
     }
@@ -203,6 +222,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func motionSetting() {
         lastPaint = 0
         lastSwim = 0
+        lastDuck = 0
         reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if reduced { company.interrupt() }
         lastAmelia = 0
@@ -211,6 +231,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func start() {
         guard !sleeping, !hidden, clock == nil else { return }
         monitorScroll()
+        duck = Ducky()
+        lastDuck = 0
         fish = Finnegan()
         company = Company(defaults: .standard)
         lastSwim = 0
@@ -246,6 +268,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         desktop.pause(true)
         sounds.stop()
+        quack?.stop()
+        duckPanel?.orderOut(nil)
         fishPanel?.orderOut(nil)
         ameliaPanel?.orderOut(nil)
         catPanel?.orderOut(nil)
@@ -313,6 +337,23 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let conserve =
             process.isLowPowerModeEnabled
             || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        if showDuck && !menuOpen {
+            let touching = NSEvent.modifierFlags.contains(.option)
+            let available = !trackingPointer && company.meeting == nil && company.requested == nil
+                && motion.action == nil && motion.antic == nil && !desktop.cleaning
+                && (ameliaPanel == nil || company.herMotion.action == nil && company.herMotion.antic == nil)
+            let closed = duck.pose.bill < 0.32
+            duck.step(
+                now: now, frame: screen.visibleFrame, scale: s, pointer: pt, touched: touching,
+                caldas: showCat ? motion.feet : nil, amelia: ameliaPanel == nil ? nil : company.herMotion.feet,
+                fish: showFish ? fish.center : nil, canChase: available, reduced: reduced)
+            if duckSounds && closed && duck.pose.bill >= 0.32 && duck.trick != .preen {
+                if quack == nil { quack = NSSound(data: Voice.quack.wave()) }
+                quack?.stop()
+                quack?.play()
+            }
+        }
+        drawDuck(now: now, scale: s, conserve: conserve, screen: screen)
         guard let panel = catPanel, let companion = panel.contentView as? CompanionView else {
             swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
             return
@@ -347,8 +388,14 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             plans = company.plan(
                 now: now, frame: screen.visibleFrame, scale: s, ledges: ledges, pointer: pt,
                 cat: motion, walk: wander, fish: showFish ? fish : nil, petHim: pet, petHer: chooseHer && hold,
-                unavailable: trackingPointer || reduced || down && (tap || chooseHer) || desktop.cleaning,
+                unavailable: trackingPointer || reduced || down && (tap || chooseHer) || desktop.cleaning
+                    || showDuck && duck.chasing,
                 midnight: midnight)
+        }
+        if showDuck && duck.chasing && !reduced && !pet && !tap && !trackingPointer && !menuOpen {
+            let floor = Perch.floor(screen.visibleFrame, s)
+            plans.his = duck.escape(for: motion.feet, other: together ? herFeet : nil, floor: floor)
+            if together { plans.hers = duck.escape(for: herFeet, other: motion.feet, floor: floor) }
         }
         var route: WanderStep?
         if !follows {
@@ -466,12 +513,36 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if panel.alphaValue != alpha { panel.alphaValue = alpha }
     }
 
+    private func drawDuck(now: Double, scale s: CGFloat, conserve: Bool, screen: NSScreen) {
+        guard let panel = duckPanel, let view = panel.contentView as? GridView<DuckPose> else { return }
+        let alpha: CGFloat = menuOpen ? 0 : 1
+        if panel.alphaValue != alpha { panel.alphaValue = alpha }
+        let fps: Double = duck.quiet ? 8 : (conserve ? 24 : 30)
+        guard !menuOpen, lastDuck == 0 || (!reduced && now - lastDuck >= 0.84 / fps) else { return }
+        let size = DuckPose.size
+        let density = screen.backingScaleFactor
+        let box = NSRect(
+            x: round((duck.feet.x - size.width * s / 2) * density) / density,
+            y: round((duck.feet.y - 14 * s) * density) / density,
+            width: size.width * s, height: size.height * s)
+        if panel.frame != box { panel.setFrame(box, display: false) }
+        view.render(duck.pose)
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        lastDuck = now
+    }
+
     private func swim(now: Double, screen: NSScreen, pointer pt: CGPoint, scale s: CGFloat, conserve: Bool) {
+        if !showCat {
+            let duckRate: CGFloat = !showDuck ? 0 : (duck.quiet ? 8 : 30)
+            let fishRate: CGFloat = !showFish ? 0 : (fish.settled ? 15 : 30)
+            setRate(reduced ? 2 : min(conserve ? 24 : 30, max(8, duckRate, fishRate)))
+        }
         if showFish, let fishPanel, let fishView {
             let oldCenter = fish.center
             motion.encounter = fish.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: showCat ? motion : nil,
                 companion: ameliaPanel == nil ? nil : company.herMotion,
+                duck: showDuck && duck.swimmingAfterFish ? CGPoint(x: duck.feet.x, y: duck.feet.y + 52 * s) : nil,
                 reduced: reduced)
             let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
             if ameliaPanel != nil {
@@ -483,7 +554,6 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         offset: delta + fish.pose.snout, rush: fish.pose.effort, display: fish.pose.spread,
                         curious: fish.courting) : nil
             }
-            if !showCat { setRate(reduced ? 2 : CGFloat(fps)) }
             if !menuOpen
                 && (lastSwim == 0
                     || (reduced
@@ -709,6 +779,58 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case rest = "Take a Break"
     }
 
+    @objc private func toggleDuck() {
+        guard showFish || showCat else {
+            toggle()
+            return
+        }
+        if showDuck {
+            duckPanel?.orderOut(nil)
+            quack?.stop()
+            quack = nil
+            duckPanel = nil
+            duck = Ducky()
+        } else {
+            prepareDuck()
+        }
+        UserDefaults.standard.set(!showDuck, forKey: "hideDucky")
+    }
+
+    @objc private func toggleQuacks() {
+        duckSounds.toggle()
+        if !duckSounds { quack?.stop() }
+        UserDefaults.standard.set(duckSounds, forKey: "duckSounds")
+    }
+
+    private func addDuck(_ menu: NSMenu) {
+        let list = NSMenu()
+        list.autoenablesItems = false
+        menu.addItem(withTitle: "Ducky", action: nil, keyEquivalent: "").submenu = list
+        for (i, trick) in DuckTrick.allCases.enumerated() {
+            if trick == .parade || trick == .nap { list.addItem(.separator()) }
+            let item = list.addItem(withTitle: trick.rawValue, action: #selector(duckAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+        }
+        list.addItem(.separator())
+        list.addItem(withTitle: "Ducky Sounds", action: #selector(toggleQuacks), keyEquivalent: "").target = self
+    }
+
+    @objc private func duckAction(_ item: NSMenuItem) {
+        guard showDuck, !reduced, DuckTrick.allCases.indices.contains(item.tag) else { return }
+        if hidden { toggle() }
+        let trick = DuckTrick.allCases[item.tag]
+        if trick == .kittens && showCat {
+            company.interrupt()
+            setFollowing(caldas: false, amelia: false)
+            motion.play(nil)
+            company.herMotion.play(nil)
+            wander.clearRequest()
+            company.herWalk.clearRequest()
+        }
+        duck.request(trick)
+    }
+
     private func addFinnegan(_ menu: NSMenu) {
         let list = NSMenu()
         list.autoenablesItems = false
@@ -727,7 +849,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleCaldas() {
-        guard showFish else {
+        guard showFish || showDuck else {
             toggle()
             return
         }
@@ -764,7 +886,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleFinnegan() {
-        guard showCat else {
+        guard showCat || showDuck else {
             toggle()
             return
         }
@@ -828,7 +950,8 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Hide Amélia", action: #selector(toggleAmelia), keyEquivalent: "").target = self
         menu.addItem(withTitle: fishVisibilityTitle, action: #selector(toggleFinnegan), keyEquivalent: "").target =
             self
-        let sizeItem = menu.addItem(withTitle: "Cat Size", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "Hide Ducky", action: #selector(toggleDuck), keyEquivalent: "").target = self
+        let sizeItem = menu.addItem(withTitle: "Pet Size", action: nil, keyEquivalent: "")
         sizeItem.identifier = NSUserInterfaceItemIdentifier("size")
         sizeItem.submenu = sizes
         for (i, title) in ["Tiny", "Small", "Medium", "Large"].enumerated() {
@@ -838,6 +961,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = (selection == i ? .on : .off)
         }
         addFinnegan(menu)
+        addDuck(menu)
         let catStart = menu.numberOfItems
         addMovement(menu)
         addTogether(menu)
@@ -874,11 +998,10 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuOpen = true
         desktop.pause(true)
         if let all = menu.items.first(where: { $0.action == #selector(toggle) }) {
-            all.isHidden = !hidden && !(showCat && showFish)
-            all.title =
-                showCat && showFish
-                ? (hidden ? "Show All Pets" : "Hide All Pets")
-                : (showCat ? (wantsAmelia ? "Show Kittens" : "Show Caldas") : "Show Finnegan")
+            let multiple = [showCat, showFish, showDuck].filter { $0 }.count > 1
+            all.isHidden = !hidden && !multiple
+            all.title = multiple ? (hidden ? "Show All Pets" : "Hide All Pets")
+                : showCat ? (wantsAmelia ? "Show Kittens" : "Show Caldas") : showFish ? "Show Finnegan" : "Show Ducky"
         }
         if let command = menu.items.first(where: { $0.action == #selector(toggleCaldas) }) {
             command.title = catVisibilityTitle
@@ -891,6 +1014,23 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let command = menu.items.first(where: { $0.action == #selector(toggleFinnegan) }) {
             command.title = fishVisibilityTitle
             command.isHidden = hidden
+        }
+        if let command = menu.items.first(where: { $0.action == #selector(toggleDuck) }) {
+            command.title = showDuck ? "Hide Ducky" : "Show Ducky"
+            command.isHidden = hidden
+        }
+        if let list = menu.item(withTitle: "Ducky") {
+            list.isHidden = !showDuck
+            for item in list.submenu?.items ?? [] where !item.isSeparatorItem {
+                if item.action == #selector(toggleQuacks) {
+                    item.state = duckSounds ? .on : .off
+                    continue
+                }
+                let trick = DuckTrick.allCases[item.tag]
+                item.isHidden = (trick == .kittens && !showCat) || (trick == .fish && !showFish)
+                if trick == .kittens { item.title = wantsAmelia ? trick.rawValue : "Chase Caldas" }
+                item.isEnabled = !reduced
+            }
         }
         if let fishMenu = menu.item(withTitle: "Finnegan") {
             fishMenu.isHidden = !showFish
@@ -950,13 +1090,14 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.item(withTitle: "Clean Up Everything")?.isEnabled = desktop.hasMarks
         menu.item(withTitle: "Cat Sounds")?.state = sounds.enabled ? .on : .off
         let sizeItem = menu.items.first { $0.identifier?.rawValue == "size" }
-        sizeItem?.title = showCat ? "Cat Size" : "Fish Size"
+        sizeItem?.title = showDuck ? "Pet Size" : showCat ? "Cat Size" : "Fish Size"
         for item in sizeItem?.submenu?.items ?? [] {
             item.state = item.tag == selection ? .on : .off
         }
     }
     func menuDidClose(_ menu: NSMenu) {
         menuOpen = false
+        lastDuck = 0
         desktop.pause(!showCat || hidden || sleeping)
         lastSwim = 0
         lastAmelia = 0
@@ -967,6 +1108,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard scales.indices.contains(sender.tag) else { return }
         nextScan = 0
         ledges = []
+        lastDuck = 0
         selection = sender.tag
         UserDefaults.standard.set(selection, forKey: "sizeIndex")
         for item in sizes.items { item.state = item.tag == selection ? .on : .off }

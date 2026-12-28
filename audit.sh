@@ -14,3 +14,5 @@ swiftc -sanitize=address "${core[@]}" Tools/FinneganChecks.swift -o .build/finne
 .build/finnegan-asan
 swiftc -sanitize=address "${core[@]}" Sources/Caldas/Company.swift Tools/CompanyChecks.swift -o .build/company-asan
 .build/company-asan
+swiftc -sanitize=address "${core[@]}" Sources/Caldas/{GridRenderer,DuckRenderer,Ducky}.swift Tools/DuckChecks.swift -o .build/duck-asan
+.build/duck-asan

@@ -1,7 +1,7 @@
 import AppKit
 
 enum Voice: CaseIterable {
-    case purr, chirrup
+    case purr, chirrup, quack
 
     // Synthesize a mono PCM clip locally. The purr uses a low pulse train
     // filtered through two resonances, with a slower breathing envelope.
@@ -60,6 +60,13 @@ enum Voice: CaseIterable {
                 high = b
                 let gain = min(1, t * 6, (length - t) * 6) * (0.28 + 0.72 * abs(breath))
                 sample = tanh((a * 0.025 + b * 0.068) * gain) * 0.44
+            case .quack:
+                let u = min(1, t / 0.26)
+                let pitch = 510 + 144 * sin(.pi * pow(u, 0.46)) - 118 * u
+                phase += tau * (pitch + 16 * noise) / Double(rate)
+                let reed = sin(phase) + 0.82 * sin(2 * phase) + 0.47 * sin(3 * phase) + 0.28 * sin(4 * phase)
+                let envelope = min(1, t * 60) * pow(1 - u, 0.72)
+                sample = (reed + noise * 0.14) * envelope * (0.11 + 0.019 * sin(tau * 51 * t))
             case .chirrup:
                 let u = t / length
                 let pitch = 360 + 310 * exp(-pow((u - 0.62) * 4.7, 2)) + 7 * sin(78 * t)

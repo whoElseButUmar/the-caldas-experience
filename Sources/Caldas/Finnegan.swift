@@ -85,7 +85,7 @@ struct Finnegan {
 
     mutating func step(
         now: Double, frame: CGRect, scale: CGFloat, pointer: CGPoint, cat: Motion?, companion: Motion? = nil,
-        reduced: Bool
+        duck: CGPoint? = nil, reduced: Bool
     ) -> Encounter? {
         let dt = min(0.085, max(0, Float(now - (last ?? now))))
         last = now
@@ -176,6 +176,11 @@ struct Finnegan {
             }
         }
 
+        let duckNearby = duck != nil && !alarm && refractory <= 0
+        if let duck, duckNearby {
+            threat = local(duck)
+            alarm = true
+        }
         if let choice = command {
             command = nil
             side = feet.x > bounds.x * 0.5 ? -1 : 1
@@ -185,12 +190,12 @@ struct Finnegan {
             if choice == .surface || choice == .rest { duration = max(5, bounds.y / 88 + 2) }
             interest = 4
             refractory = 1.1
-        } else if alarm && refractory <= 0 && (length(nose - threat) < 154 || length(position - threat) < 152) {
+        } else if alarm && refractory <= 0 && (length(nose - threat) < 154 || length(position - threat) < (duckNearby ? 218 : 152)) {
             side = position.x > threat.x ? 1 : -1
             if abs(inside(position + XY(side * 144, 0)).x - position.x) < 70 { side = -side }
             destination = inside(position + XY(side * 209, 107))
             start(.flee, 1.32)
-            refractory = 3.5
+            refractory = duckNearby ? 1.68 : 3.5
         } else if let cat, toy && watchedToy != cat.playID && activity != .flee {
             watchedToy = cat.playID
             start(.toy, 4.6)

@@ -1,6 +1,6 @@
 # The Caldas Experience
 
-Caldas and Amélia are Ragdoll kittens who explore your desktop, jump onto windows and nap by the Dock. Finnegan, a blue and red betta, swims over to see what they’re up to. Your Mac draws all three in 3D using Swift and Metal.
+Caldas and Amélia are Ragdoll kittens who explore your desktop, jump onto windows and nap by the Dock. Finnegan, a blue and red betta, swims over to see what they’re up to. Ducky, a yellow duckling with a pink-handled butter knife, sometimes gives chase. Your Mac draws all four in 3D using Swift and Metal.
 
 <img src="docs/caldas.jpg" width="420" alt="Caldas, a cream Ragdoll kitten with blue eyes and a tilted head">
 
@@ -14,7 +14,7 @@ You need a Mac with Metal support and macOS 13 Ventura or newer. The disk image 
 
 1. Download the universal DMG and `SHA256SUMS` from the same release. To check the download, run `shasum -a 256 -c SHA256SUMS` in the folder containing both files.
 2. Open the disk image, drag **The Caldas Experience** into **Applications** and eject the disk image.
-3. Open the app. Look for the cat in the menu bar. Choose **Cat Size → Large** for a closer look at his face and fur.
+3. Open the app. Look for the cat in the menu bar. Choose **Pet Size → Large** for a closer look at his face and fur.
 
 To remove it, choose **Quit The Caldas Experience** in the cat menu and move the app to the Trash. There is no login item or permanent background service.
 
@@ -28,6 +28,19 @@ For hands-free updates, turn on **Install Updates Automatically** in the same me
 
 If you have 1.6.5 or earlier, install the latest DMG once to get these controls. Open the app from a writable `/Applications` or `~/Applications` folder and keep its original name. If an automatic check fails, use **Check for Updates…** to retry and see the error.
 
+## Meet Ducky
+
+<img src="docs/ducky.jpg" width="540" alt="Ducky tucks a pink-handled butter knife under one wing">
+
+Ducky waddles along the Dock, flaps, preens, takes naps and occasionally sneaks up on your pointer. Hold Option over Ducky for a hop or a dance. Open **Ducky** in the cat menu to pick from ten actions.
+
+- **Butter Knife Parade** gives Ducky a pink-handled butter knife and a very proud walk.
+- **Chase the Kittens** switches the kittens to Explore Freely and sends them running. If Amélia is hidden, choose **Chase Caldas** instead.
+- **Chase Finnegan** sends Ducky fluttering after the fish. Finnegan darts away when Ducky gets close.
+- **Ducky Sounds** turns on a quiet, locally synthesized quack. Sounds start off.
+
+Ducky can start a chase alone, sometimes without the butter knife. Choose **Hide Ducky** to put the duckling away. To keep just Ducky, hide the kittens and Finnegan. Reduce Motion keeps Ducky still and disables the animation commands.
+
 ## Meet Amélia
 
 <img src="docs/amelia.jpg" width="540" alt="Caldas rests his chin on Amélia’s head, with his gray tail curled around them both">
@@ -40,7 +53,7 @@ Open the cat menu and try **Together → Affection → Touch Noses**, **Together
 
 - Use **Play with Caldas** or **Play with Amélia** to give one kitten a toy, treat or trick. You can give the other kitten a different activity.
 - Turn off **Together → Play Together Automatically** to let them roam separately until you choose a shared activity. The app remembers this setting.
-- Window activities need an exposed ledge wide enough for both kittens. **With Finnegan** appears when the fish is visible. If the desktop is too narrow for the kittens to meet, choose a smaller **Cat Size**.
+- Window activities need an exposed ledge wide enough for both kittens. **With Finnegan** appears when the fish is visible. If the desktop is too narrow for the kittens to meet, choose a smaller **Pet Size**.
 - **Join Caldas’s Nap** skips most of the wait before Amélia approaches.
 
 [See how the kittens move and which studies informed the animation.](docs/motion.md)
@@ -61,11 +74,11 @@ Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fi
 
 Left alone, Finnegan cruises, hovers, takes breaks and visits Caldas. He can investigate a toy or a wet paw, startle at a sneeze or settle near the sleeping kitten. Each pet chooses what to do next based on movement, distance and what the other pet is doing.
 
-Finnegan swims across the same desktop as Caldas. There’s no tank window. All three pets let clicks through.
+Finnegan swims across the same desktop as Caldas. There’s no tank window. All four pets let clicks through.
 
-Choose **Hide Kittens** to let Finnegan swim on his own. He still explores, rests and swims to the surface. If Amélia is already hidden, the command reads **Hide Caldas**. Choose **Hide Finnegan** to keep just the kittens. The app remembers these choices after you quit.
+Choose **Hide Kittens** and **Hide Ducky** to let Finnegan swim on his own. He still explores, rests and swims to the surface. If Amélia is already hidden, the command reads **Hide Caldas**. Choose **Hide Finnegan** to put the fish away. The app remembers these choices after you quit.
 
-**Cat Size** scales all three pets. The menu calls it **Fish Size** when Finnegan swims alone. Reduce Motion holds Finnegan still and disables his swimming commands.
+**Pet Size** scales all visible pets. With Ducky hidden, the menu calls it **Cat Size** or **Fish Size**. Reduce Motion holds Finnegan still and disables his swimming commands.
 
 ## Let Caldas explore
 
@@ -176,19 +189,20 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 | `./preview.sh` | Renders a silent 32-second movie and a slow-motion gait study in `.build`. The studio background appears only in the preview. |
 | `./preview.sh .build/Couple.mp4 --kittens` | Renders a short selection of shared routines and two stills. The movie skips the wait before Amélia joins Caldas. |
 | `./preview.sh .build/Activities.mp4 --review` | Films all 39 shared activities from approach through exit. The chapter list and joint positions go in `.build/Activities/`. |
+| `./preview.sh .build/Ducky.mp4 --ducky` | Renders Ducky’s portrait and a silent movie with both chases. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
 
 ## Resource use
 
-**Cat Size** adjusts all three pets automatically. At smaller sizes the renderer keeps a stable subset of the coat, adjusts hair width and simplifies short curves. Finnegan keeps more detail across the folds of his fins than along each ray. The eyes and mouth have their own meshes. Large uses full detail.
+**Pet Size** adjusts all four pets automatically. At smaller sizes the renderer keeps a stable subset of the coat, adjusts hair width and simplifies short curves. Finnegan keeps more detail across the folds of his fins than along each ray. The eyes and mouth have their own meshes. Large uses full detail.
 
-| Size | Caldas’s fur triangles | Finnegan’s total triangles |
-| --- | ---: | ---: |
-| Tiny | 390,501 | 7,808 |
-| Small | 585,753 | 12,320 |
-| Medium | 1,138,965 | 18,304 |
-| Large | 1,301,670 | 27,840 |
+| Size | Caldas’s fur triangles | Finnegan’s total triangles | Ducky’s total triangles |
+| --- | ---: | ---: | ---: |
+| Tiny | 390,501 | 7,808 | 7,554 |
+| Small | 585,753 | 12,320 | 10,402 |
+| Medium | 1,138,965 | 18,304 | 13,826 |
+| Large | 1,301,670 | 27,840 | 22,402 |
 
-The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. The kittens share the same 3D model and renderer. Hiding Amélia releases her panel. Hiding both kittens also releases their renderer. When Finnegan swims alone, the app also stops checking for windows to jump onto and listening for scroll events. Hiding all three pets stops the timer and removes the scroll monitor. Display sleep pauses all three pets.
+The renderer batches strand geometry and skips shading hidden strands. It draws up to 60 frames per second during play and about eight when Caldas sleeps. Low Power Mode or serious thermal pressure lowers the active cap to 30. Finnegan has a separate transparent panel. It redraws at about 30 frames per second during a swim and 15 during a rest. The kittens share the same 3D model and renderer. Hiding Amélia releases her panel. Hiding both kittens also releases their renderer. When Finnegan swims alone, the app also stops checking for windows to jump onto and listening for scroll events. Hiding all four pets stops the timer and removes the scroll monitor. Display sleep pauses all four pets. Ducky uses a separate panel that redraws up to 30 times per second during play and about eight times per second during naps.
 
-If performance drops, try **Cat Size → Tiny** or hide Amélia from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.
+If performance drops, try **Pet Size → Tiny** or hide Amélia from the menu bar. For bug reports, include your Mac model, macOS version, app version and the steps that trigger the problem. Keep private desktop content out of screenshots.
