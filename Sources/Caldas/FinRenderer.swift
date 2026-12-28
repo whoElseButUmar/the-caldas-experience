@@ -1,5 +1,9 @@
+#if WINDOWS_PORT
+import Foundation
+#else
 import Metal
 import QuartzCore
+#endif
 
 // Coordinates run from the lips toward the tail. Each fin is a separate
 // membrane, parameterized from its attachment to its free edge.
@@ -240,9 +244,12 @@ private let bettaSource = """
     }
     """
 
+#if !WINDOWS_PORT
 typealias FinRenderer = GridRenderer<FinPose>
 #if !OFFLINE_RENDER
     typealias FishView = GridView<FinPose>
+#endif
+
 #endif
 
 extension FinPose: GridPose {

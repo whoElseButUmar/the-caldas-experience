@@ -1,5 +1,7 @@
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 struct FinPose {
     var time: Float = 0

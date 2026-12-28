@@ -1,5 +1,7 @@
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 typealias V = SIMD3<Float>
 typealias Q = SIMD4<Float>

@@ -1,5 +1,7 @@
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 enum DuckTrick: String, CaseIterable {
     case waddle = "Waddle Along the Dock"

@@ -1,5 +1,7 @@
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 // Small spring steps let moving parts settle at the same rate during play
 // and during the lower frame rate used for sleep.

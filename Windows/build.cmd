@@ -8,6 +8,7 @@ if not defined VSCMD_ARG_TGT_ARCH (
 )
 if not exist ..\.build\windows mkdir ..\.build\windows
 set "OUT=..\.build\windows"
+pwsh -NoProfile -File Engine.ps1 || exit /b 1
 set "FLAGS=/nologo /std:c++17 /MT /W4 /O2 /EHsc /utf-8 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /guard:cf"
 cl %FLAGS% Checks.cpp /Fo"%OUT%\Checks.obj" /Fe"%OUT%\Checks.exe" || exit /b 1
 "%OUT%\Checks.exe" || exit /b 1

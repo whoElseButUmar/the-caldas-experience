@@ -1,5 +1,9 @@
+#if WINDOWS_PORT
+import Foundation
+#else
 import Metal
 import QuartzCore
+#endif
 
 protocol GridPose {
     static var size: CGSize { get }
@@ -16,6 +20,7 @@ extension GridPose {
     static func fibers(_ tier: Int) -> Int { 0 }
 }
 
+#if !WINDOWS_PORT
 final class GridRenderer<Frame: GridPose> {
     let gpu: MTLDevice
     private let queue: MTLCommandQueue
@@ -184,4 +189,5 @@ final class GridRenderer<Frame: GridPose> {
             engine.draw(pose, to: target.texture, drawable: target)
         }
     }
+#endif
 #endif

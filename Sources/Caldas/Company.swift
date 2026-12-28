@@ -1,5 +1,7 @@
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 // A memory contains only preferences learned from completed encounters.
 // Coordinates, window identifiers and pointer positions stay out of it.

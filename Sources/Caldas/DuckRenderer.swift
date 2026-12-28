@@ -1,5 +1,9 @@
+#if WINDOWS_PORT
+import Foundation
+#else
 import Metal
 import QuartzCore
+#endif
 
 struct DuckPose: GridPose {
     var time: Float = 0, yaw: Float = 0, glance: Float = 0, pitch: Float = 0

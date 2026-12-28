@@ -1,4 +1,8 @@
+#if WINDOWS_PORT
+import Foundation
+#else
 import AppKit
+#endif
 
 // Window Server supplies front-to-back rectangles in top-left desktop coordinates.
 // Retain only the exposed parts of ordinary window tops, never titles or pixels.
@@ -8,6 +12,7 @@ enum Ledges {
         let rect: CGRect
     }
 
+    #if !WINDOWS_PORT
     static func visible(in frame: CGRect, scale: CGFloat, desktopTop: CGFloat) -> [Perch] {
         exposed(windows(in: frame, desktopTop: desktopTop), in: frame, scale: scale)
     }
@@ -35,6 +40,8 @@ enum Ledges {
         }
         return windows
     }
+
+    #endif
 
     static func exposed(_ windows: [Window], in frame: CGRect, scale s: CGFloat) -> [Perch] {
         let floor = Perch.floor(frame, s)

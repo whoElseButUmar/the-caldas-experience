@@ -1,6 +1,10 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 func limit(_ x: Float, _ lo: Float = 0, _ hi: Float = 1) -> Float { min(hi, max(lo, x)) }
 func window(_ t: Float, _ start: Float, _ end: Float, _ ramp: Float) -> Float {

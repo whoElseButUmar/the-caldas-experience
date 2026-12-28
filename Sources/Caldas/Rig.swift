@@ -1,5 +1,7 @@
 import Foundation
+#if !WINDOWS_PORT
 import simd
+#endif
 
 enum Play: String, CaseIterable {
     case yarn = "Yarn Ball"

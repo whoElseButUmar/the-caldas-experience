@@ -1,4 +1,8 @@
+#if WINDOWS_PORT
+import Foundation
+#else
 import AppKit
+#endif
 
 enum Voice: CaseIterable {
     case purr, chirrup, quack
@@ -81,6 +85,7 @@ enum Voice: CaseIterable {
     }
 }
 
+#if !WINDOWS_PORT
 @MainActor final class CatSounds {
     private var sounds = [Voice: NSSound]()
     private(set) var enabled = UserDefaults.standard.bool(forKey: "catSounds")
@@ -110,3 +115,4 @@ enum Voice: CaseIterable {
         sounds[voice]?.play()
     }
 }
+#endif

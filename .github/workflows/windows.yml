@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'Windows/**'
+      - 'Sources/Caldas/**'
       - '.github/workflows/windows.yml'
   pull_request:
     paths:
       - 'Windows/**'
+      - 'Sources/Caldas/**'
       - '.github/workflows/windows.yml'
 
 permissions:
@@ -24,11 +26,16 @@ jobs:
           - arch: arm64
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.3.2-release
+          swift-build: 6.3.2-RELEASE
+          build_arch: ${{ matrix.arch == 'x64' && 'amd64' || 'arm64' }}
       - name: Build and test the desktop app
         run: Windows\build.cmd
         shell: cmd
