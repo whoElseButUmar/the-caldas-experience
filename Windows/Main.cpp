@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include "Renderer.h"
 #include "Effects.h"
+#include "Updates.h"
 #include <mmsystem.h>
 #include <memory>
 #include <shellapi.h>
@@ -66,6 +67,7 @@ struct Desktop {
     HWND owner=nullptr;
     NOTIFYICONDATAW tray{};
     UINT taskbar=RegisterWindowMessageW(L"TaskbarCreated");
+    updates::Controller updater;
     Renderer renderer;
     Overlay pets[4];
     std::array<std::unique_ptr<Overlay>,36> fx;
@@ -348,6 +350,8 @@ struct Desktop {
         CheckMenuRadioItem(sizes,Size,Size+3,Size+size,MF_BYCOMMAND);
         item(menu,MoveHere,L"Move Pets to This Display");
         line(menu);
+        item(menu,updates::Check,updater.child ? L"Update in Progress…" : L"Check for Updates…",false,!updater.child);
+        item(menu,updates::Auto,L"Install Updates Automatically",updater.automatic,!updater.child);
         item(menu,Releases,L"View Releases on GitHub");
         item(menu,Quit,L"Quit The Caldas Experience");
         return menu;
@@ -355,6 +359,13 @@ struct Desktop {
     void command(int id,POINT point) {
         if (!id) return;
         if (id==Quit) { DestroyWindow(owner); return; }
+        if (id==updates::Check || id==updates::Auto) {
+            if (!testing) {
+                if (id==updates::Check) updater.checkNow(owner,false);
+                else updater.toggle();
+            }
+            return;
+        }
         if (id==Releases) {
             if (!testing) ShellExecuteW(nullptr,L"open",L"https://github.com/whoElseButUmar/the-caldas-experience/releases",nullptr,nullptr,SW_SHOWNORMAL);
             return;
@@ -444,7 +455,10 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
                 d->wheel+=short(input.data.mouse.usButtonData)/10.;
             return DefWindowProcW(hwnd,message,w,l);
         }
-        case WM_TIMER: d->tick(); return 0;
+        case WM_TIMER:
+            if (w==updates::Timer) d->updater.poll(hwnd,d->inMenu || d->locked || d->suspended);
+            else if (w==1) d->tick();
+            return 0;
         case Tray:
             if (d->trayV4 ? (LOWORD(l)==WM_CONTEXTMENU || LOWORD(l)==NIN_SELECT || LOWORD(l)==NIN_KEYSELECT)
                           : (l==WM_RBUTTONUP || l==WM_LBUTTONUP)) d->popup();
@@ -478,6 +492,7 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd,1);
+            KillTimer(hwnd,updates::Timer);
             if (d->registered) Shell_NotifyIconW(NIM_DELETE,&d->tray);
             WTSUnRegisterSessionNotification(hwnd);
             SetWindowLongPtrW(hwnd,GWLP_USERDATA,0);
@@ -513,6 +528,9 @@ void screenshot(const char* path,const Pixel* pixels,int width,int height) {
 void smoke(Desktop& d) {
     HMENU menu=d.makeMenu();
     check(menu && GetMenuItemCount(menu)>12);
+    check(GetMenuState(menu,updates::Check,MF_BYCOMMAND)==MF_ENABLED);
+    check(GetMenuState(menu,updates::Auto,MF_BYCOMMAND)==MF_UNCHECKED);
+    check(!updates::due(86400,1) && updates::due(86401,1) && updates::due(1,2));
     DestroyMenu(menu);
     d.command(All,{});
     check(d.hidden);
@@ -621,7 +639,7 @@ void smoke(Desktop& d) {
     }
 }
 
-int run(HINSTANCE instance,bool test) {
+int run(HINSTANCE instance,bool test,PWSTR cmd) {
     Brushes brushes;
     Desktop d;
     WNDCLASSW wc{};
@@ -642,6 +660,7 @@ int run(HINSTANCE instance,bool test) {
     d.addIcon();
     d.paint();
     d.cadence();
+    d.updater.start(d.owner,cmd);
     MSG msg{};
     while (GetMessageW(&msg,nullptr,0,0)>0) {
         TranslateMessage(&msg);
@@ -665,7 +684,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
     int result=1;
     if (SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED))) {
-        try { result=run(instance,test); }
+        try { result=run(instance,test,cmd); }
         catch (const std::exception& error) {
             if (test) {
                 if (auto out=std::fopen("check.log","a")) {

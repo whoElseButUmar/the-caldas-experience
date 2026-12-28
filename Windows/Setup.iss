@@ -1,7 +1,7 @@
 [Setup]
 AppId=TheCaldasExperience
 AppName=The Caldas Experience
-AppVersion=2.0.0
+AppVersion=2.1.0
 AppPublisher=The Caldas Experience
 AppPublisherURL=https://github.com/whoElseButUmar/the-caldas-experience
 DefaultDirName={localappdata}\Programs\The Caldas Experience
