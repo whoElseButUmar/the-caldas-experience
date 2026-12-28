@@ -79,6 +79,7 @@ struct Desktop {
     int size=1, shown=15, follow=0, flags=5, perches=0;
     bool paused=false, hidden=false, locked=false, inMenu=false, moving=false;
     bool trayV4=false, registered=false, testing=false, failed=false, reduced=false, suspended=false;
+    UINT interval=0;
     bool behind=false, reject=false, joined=false;
     ULONGLONG previous=0, scanAt=0, retry=0, lastCarry=0, painted[4]{};
     POINT physical(double x,double y) const {
@@ -163,10 +164,24 @@ struct Desktop {
         RAWINPUTDEVICE mouse{1,2, DWORD(listen ? RIDEV_INPUTSINK : RIDEV_REMOVE),listen ? owner : nullptr};
         RegisterRawInputDevices(&mouse,1,sizeof(mouse));
     }
-    void cadence() const {
+    UINT delay(int quiet) const {
+        if (hidden || paused || locked || suspended) return registered ? 0 : 4000;
+        if (reduced) return 170;
+        if (renderer.software) return 88;
+        if ((shown & quiet)==shown && !moving) return 80;
+        const int activeCats=shown & 3 & ~(quiet | (quiet>>4));
+        return activeCats || moving ? 16 : 32;
+    }
+    void schedule(int quiet) {
+        const UINT next=delay(quiet);
+        if (testing || next==interval) return;
+        if (next) check(SetTimer(owner,1,next,nullptr)!=0);
+        else KillTimer(owner,1);
+        interval=next;
+    }
+    void cadence() {
         scrollInput();
-        if (!testing) SetTimer(owner,1,hidden || paused || locked || suspended ? 500 :
-                               reduced ? 170 : renderer.software ? 88 : 16,nullptr);
+        schedule(0);
     }
     void carry(POINT pt, const Data& frame, ULONGLONG now, DWORD stamp) {
         if (frame[10]<0) { moving=false; return; }
@@ -226,7 +241,7 @@ struct Desktop {
     }
     void tick() {
         ULONGLONG now=GetTickCount64();
-        if (!testing && !registered && now>=retry) { addIcon(); retry=now+4000; }
+        if (!testing && !registered && now>=retry) { addIcon(); retry=now+4000; schedule(0); }
         if (locked || hidden || suspended || paused) { previous=0; return; }
         POINT pt{};
         if (!GetCursorPos(&pt)) { reject=true; return; }
@@ -239,7 +254,7 @@ struct Desktop {
         previous=now;
         clock+=std::min(dt,0.085);
         LASTINPUTINFO input{sizeof(input),0};
-        bool recent=!GetLastInputInfo(&input) || DWORD(GetTickCount()-input.dwTime)<650;
+        bool recent=!(flags&2) || !GetLastInputInfo(&input) || DWORD(GetTickCount()-input.dwTime)<650;
         SYSTEMTIME time{};
         GetLocalTime(&time);
         Data data{clock,(area.right-area.left)/scale,(area.bottom-area.top)/scale,
@@ -264,7 +279,16 @@ struct Desktop {
             if (clip.empty()) clip=read(Audio,audio);
             PlaySoundW(reinterpret_cast<LPCWSTR>(clip.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);
         }
-        paint(data,now,refresh);
+        try {
+            paint(data,now,refresh);
+        } catch (const std::runtime_error&) {
+            if (SUCCEEDED(renderer.dev->GetDeviceRemovedReason())) throw;
+            // A graphics adapter can change after sleep or a display disconnect.
+            renderer=Renderer{};
+            renderer.start();
+            paint(data,now,true);
+        }
+        schedule(int(data[15]));
     }
     void paint() {
         if (hidden || locked || suspended) {
@@ -362,7 +386,7 @@ struct Desktop {
         if (id==updates::Check || id==updates::Auto) {
             if (!testing) {
                 if (id==updates::Check) updater.checkNow(owner,false);
-                else updater.toggle();
+                else updater.toggle(owner);
             }
             return;
         }
@@ -487,10 +511,12 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
         case WM_SETTINGCHANGE:
             if (message==WM_DISPLAYCHANGE || w==SPI_SETWORKAREA || w==SPI_SETCLIENTAREAANIMATION) {
                 d->layout(d->display);
+                d->cadence();
                 d->paint();
             }
             return 0;
         case WM_DESTROY:
+            d->interrupt();
             KillTimer(hwnd,1);
             KillTimer(hwnd,updates::Timer);
             if (d->registered) Shell_NotifyIconW(NIM_DELETE,&d->tray);
@@ -499,7 +525,7 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
             PostQuitMessage(0);
             return 0;
         default:
-            if (message==d->taskbar) { d->addIcon(); return 0; }
+            if (message==d->taskbar) { d->addIcon(); d->cadence(); return 0; }
         }
     } catch (...) {
         d->failed=true;
@@ -526,6 +552,13 @@ void screenshot(const char* path,const Pixel* pixels,int width,int height) {
 }
 
 void smoke(Desktop& d) {
+    d.registered=true;
+    d.paused=true;
+    check(d.delay(0)==0);
+    d.paused=false;
+    if (!d.reduced && !d.renderer.software) {
+        check(d.delay(0)==16 && d.delay(15)==80 && d.delay(48)==32);
+    }
     HMENU menu=d.makeMenu();
     check(menu && GetMenuItemCount(menu)>12);
     check(GetMenuState(menu,updates::Check,MF_BYCOMMAND)==MF_ENABLED);
@@ -666,7 +699,7 @@ int run(HINSTANCE instance,bool test,PWSTR cmd) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    check(!d.failed);
+    if (d.failed) throw std::runtime_error("display");
     return 0;
 }
 } // namespace
@@ -692,7 +725,13 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int) {
                     std::fclose(out);
                 }
             }
-            if (!test) MessageBoxW(nullptr,L"Windows couldn’t display the pets. Try reopening the app.",Name,MB_ICONERROR);
+            if (!test && wcsncmp(cmd,L"--updated=",10)!=0) {
+                const bool engineMissing=!engine;
+                MessageBoxW(nullptr,engineMissing ?
+                    L"Windows couldn’t load the pet files. Extract the entire ZIP or run the installer again." :
+                    L"Windows couldn’t display the pets. Check your graphics driver and reopen the app.",
+                    Name,MB_ICONERROR);
+            }
         }
         CoUninitialize();
     }

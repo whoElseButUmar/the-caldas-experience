@@ -68,7 +68,14 @@ struct Controller {
                 CloseHandle(ready);
             }
         }
-        SetTimer(owner,Timer,1000,nullptr);
+        schedule(owner);
+    }
+    void schedule(HWND owner) const {
+        if (child || !previous.empty() || (automatic && due(now(),last)))
+            SetTimer(owner,Timer,1000,nullptr);
+        else if (automatic)
+            SetTimer(owner,Timer,60000,nullptr);
+        else KillTimer(owner,Timer);
     }
     bool launch(bool background) {
         GUID guid{};
@@ -114,13 +121,15 @@ struct Controller {
         if (!launch(background) && !background)
             MessageBoxW(owner,L"Couldn’t start the updater. Keep Caldas.exe in a writable folder with its original name.",
                         L"The Caldas Experience",MB_OK|MB_ICONWARNING);
+        if (owner) schedule(owner);
     }
-    void toggle() {
+    void toggle(HWND owner) {
         if (child) return;
         automatic=!automatic;
         last=0;
         saved(L"AutomaticUpdates",automatic);
         saved(L"LastUpdateCheck",last);
+        schedule(owner);
     }
     void poll(HWND owner,bool busy) {
         if (!previous.empty() && (clean(previous) || ++retries>=90)) previous.clear();
@@ -132,12 +141,14 @@ struct Controller {
                 clean(work);
             } else if (!busy && WaitForSingleObject(close,0)==WAIT_OBJECT_0) {
                 DestroyWindow(owner);
+                return;
             }
         } else if (!busy && automatic && due(now(),last)) {
             last=now();
             saved(L"LastUpdateCheck",last);
             checkNow(owner,true);
         }
+        if (owner) schedule(owner);
     }
 };
 } // namespace updates

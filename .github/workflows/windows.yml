@@ -69,19 +69,6 @@ jobs:
           Compress-Archive -Path .build\windows\Caldas.exe,.build\windows\*.dll,.build\windows\licenses,.build\windows\LICENSE.txt -DestinationPath $zip -Force
           Expand-Archive $zip -DestinationPath .build\portable
           ./Windows/LaunchCheck.ps1 -App .build/portable/Caldas.exe
-      - name: Check the per-user installer
-        if: matrix.arch == 'x64'
-        shell: pwsh
-        run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" Windows\Setup.iss
-          if ($LASTEXITCODE) { throw "Setup build failed" }
-          $folder = Join-Path $env:LOCALAPPDATA 'Programs\The Caldas Experience'
-          $setup = Start-Process '.build\windows\The-Caldas-Experience-Setup-x64.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
-          if ($setup.ExitCode -or !(Test-Path "$folder\Caldas.exe")) { throw "Installation failed" }
-          if ((Get-FileHash "$folder\Caldas.exe").Hash -ne (Get-FileHash '.build\windows\Caldas.exe').Hash) { throw "Installed file changed" }
-          ./Windows/LaunchCheck.ps1 -App "$folder\Caldas.exe"
-          $remove = Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
-          if ($remove.ExitCode -or (Test-Path "$folder\Caldas.exe")) { throw "Uninstall failed" }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -90,5 +77,66 @@ jobs:
             .build/windows/The-Caldas-Experience-*.zip
             .build/windows/Windows-check.bmp
             .build/windows/Cuddle.bmp
-            .build/windows/The-Caldas-Experience-Setup-*.exe
           if-no-files-found: error
+
+  installers:
+    needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          path: packages
+          pattern: Windows-*
+      - name: Build both offline installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory installers | Out-Null
+          foreach ($arch in 'x64','arm64') {
+            $argsList = if ($arch -eq 'arm64') { @('/DArm=1') } else { @() }
+            Expand-Archive "packages\Windows-$arch\The-Caldas-Experience-$arch.zip" -DestinationPath .build\windows
+            & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" @argsList Windows\Setup.iss
+            if ($LASTEXITCODE) { throw "Setup build failed for $arch" }
+            Move-Item ".build\windows\The-Caldas-Experience-Setup-$arch.exe" installers
+            Move-Item .build\windows ".build\setup-$arch"
+          }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Installers
+          path: installers/*.exe
+          if-no-files-found: error
+
+  install:
+    needs: installers
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: Installers
+          path: installers
+      - uses: actions/download-artifact@v6
+        with:
+          name: Windows-${{ matrix.arch }}
+          path: packages
+      - name: Verify setup, cancellation, launch and uninstall
+        shell: pwsh
+        run: ./Windows/SetupCheck.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Welcome-${{ matrix.arch }}
+          path: welcome.png
