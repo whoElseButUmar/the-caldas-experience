@@ -8,9 +8,11 @@ Use [GitHub’s private vulnerability reporting form](https://github.com/whoElse
 
 The Windows app runs under your account. The optional installer adds the app to your local Programs folder and creates a Start menu shortcut. Windows downloads are unsigned. Verify the SHA-256 checksums on the Windows release page or [build from source](Windows/README.md#build-and-test).
 
-The pets use pointer position, display boundaries and window edges. To find a perch, the app checks which windows are visible and where their borders are. It reads no window titles, screen pixels or clipboard contents. Visibility, size, pointer following and mischief settings are stored under `HKEY_CURRENT_USER\Software\The Caldas Experience`. The installer removes that key on uninstall.
+The pets use pointer position, mouse button and modifier states, display boundaries and visible window edges. When a kitten follows the pointer, the app also listens for mouse wheel movement to adjust the kitten’s gaze. It reads no window titles, screen pixels or clipboard contents. Settings are stored under `HKEY_CURRENT_USER\Software\The Caldas Experience`. The installer removes that key on uninstall. The kittens save their activity preferences separately through Foundation’s local user defaults.
 
-The pets chase a pointer copy by default. With **Allow Moving My Pointer** enabled, a spontaneous chase can move the pointer within the current display after six seconds of inactivity. The app checks the last input time and mouse buttons. It stops moving the pointer on input or after 3.5 seconds. It never generates clicks or disables input. **View Releases on GitHub** opens your browser. The app makes no network requests.
+The pets chase a pointer copy by default. **Allow Moving My Pointer** lets a pet carry the real pointer during a requested game or a spontaneous chase. Spontaneous chases need six seconds of pointer inactivity. The app checks recent input and mouse buttons, limits each carry to the current display and stops on user input or after 3.5 seconds. It never generates clicks or disables input.
+
+Keep the packaged DLLs alongside the executable. The app loads the engine from the application directory and restricts dependency lookup to that directory and Windows system files. **View Releases on GitHub** opens your browser for manual updates. The app makes no network requests.
 
 ## Mac
 

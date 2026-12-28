@@ -1,38 +1,46 @@
 # The Caldas Experience for Windows
 
-[Download the Windows installer](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v1.0.0/The-Caldas-Experience-Setup-x64.exe) for Windows 10 or 11 on an Intel or AMD PC. For Windows 11 on Arm, use the [native Arm64 executable](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v1.0.0/The-Caldas-Experience-arm64.exe). You can also [run the x64 executable directly](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v1.0.0/The-Caldas-Experience-x64.exe).
+Caldas, Amélia, Ducky and Finnegan move around your desktop in real time. Open the cat icon near the clock to choose an activity. Look under the hidden icons arrow if you don't see it.
 
-The files are unsigned. Windows may show an unknown publisher warning. Keep Windows security protections enabled. You can check the SHA-256 hash against [the release checksums](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v1.0.0/SHA256SUMS.txt) or build from source below.
+| Your PC | Windows 2.0.0 |
+| --- | --- |
+| Intel or AMD, Windows 10 or 11 | [Install for x64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.0.0/The-Caldas-Experience-Setup-x64.exe) or [download the portable x64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.0.0/The-Caldas-Experience-x64.zip) |
+| Arm, including Snapdragon, Windows 11 | [Download the native Arm64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.0.0/The-Caldas-Experience-arm64.zip) |
 
-## Meet the pets
+Check **Settings → System → About → System type** if you're unsure. For a ZIP, choose **Extract All** and open **Caldas.exe** inside the extracted folder. Keep the DLL files beside it. The installer adds a Start menu shortcut for your account. Both formats include the Swift runtime.
 
-Open the app, then click **Caldas in the system tray** near the clock. Look under the hidden icons arrow if you don't see him. The pets let clicks through to your windows.
+Windows may show an unknown publisher warning because the files are unsigned. Keep Windows security protections enabled. You can [check the SHA-256 hashes](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.0.0/SHA256SUMS.txt) or build from source.
 
-- Pick a pet to hide them, have them follow your pointer or choose an activity. Try **Ducky → Butter Knife Parade** or **Finnegan → Fan Out Fins**.
-- Choose **Nap Together** for the kittens. To put one on a window, move a window above that kitten and leave room at the top of the screen. Choose **Nap on Window Above** in their menu.
-- Choose **Caldas → Steal a Pointer Copy** with both kittens visible. Watch Amélia take it back. **Desktop Mischief** controls spontaneous chases. The real pointer stays yours unless you turn on **Allow Moving My Pointer**. Moving the mouse interrupts a carry.
-- To switch monitors, open the menu on the display you want and choose **Move Pets to This Display**. On a display without a tray, move the pointer there and launch the app again with the keyboard to open the menu.
-- Choose **Pause** to hold the current poses or **Quit The Caldas Experience** to close the app. Use **View Releases on GitHub** for manual updates. Quit before installing a newer build.
+![Caldas and Amélia in Cuddle Up, drawn on Windows](../docs/windows-cuddle.png)
 
-The installer adds a Start menu shortcut for your account. Remove it through **Settings → Apps → Installed apps**. For a portable copy, quit and delete the executable.
+## Try it
 
-![Windows animation preview of Caldas, Amélia, Ducky and Finnegan in five poses each](../docs/windows-poses.png)
+- **Together → Naps → Cuddle Up** brings the kittens together. You can pick from all 39 routines or let them choose. A window nap needs a visible top edge with room above it.
+- **Caldas** and **Amélia** each have their own **Movement**, **Play** and **Kitten Antics** menus. Turn on **Follow My Pointer** for either or both. Hold **Alt** to pet a kitten. Add **Shift** and move sideways to turn the kitten. Scroll while following to change where the kitten looks.
+- Try **Ducky → Butter Knife Parade** or **Finnegan → Fan Out Fins**. Hold **Alt** over Ducky's head, bill or belly for different reactions. You can turn on purring, chirrups and quacks under **Sounds**.
+- **Desktop Mischief → Steal a Pointer Copy → Kitten Chase** starts a chase. The real pointer stays under your control unless you turn on **Allow Moving My Pointer**. Move the mouse to interrupt a carry. The pets let clicks reach your windows.
+- Hold **Alt** over a mess to clean it. Wipe both sets of scratches, scoop into the bucket, dab water drops, push soil back into the hole, sweep crumbs or circle the yarn. **Clean Up Everything** removes all marks.
+- Use **Pet Size** to change the scale or **Move Pets to This Display** to switch monitors. To open the menu on another display, put the pointer there and launch the app again with the keyboard.
 
-## How this version works
+Use **View Releases on GitHub** for manual updates. Quit before installing an update. Uninstall through **Settings → Apps → Installed apps** or delete the extracted folder for a portable build.
 
-The app uses native transparent windows. A C++ simulation directs the pets, tracks window ledges and times jumps, naps and chases. The Windows Imaging Component decodes animation strips rendered from the original Mac models. Each running frame includes the kitten's jaw position so the arrow travels with the mouth. All artwork is inside the executable.
+![Five Windows renders of each pet](../docs/windows-poses.png)
 
-This first release uses pre-rendered angles. Live 3D rendering, the full Mac interaction library, cleanup tools, sound and automatic updates remain Mac features.
+## How it works
+
+Windows compiles the same Swift model, skeleton, animation and behavior sources as the Mac app. The build translates the Metal shaders into HLSL for Direct3D 11. Both kittens share a depth buffer during close poses. The renderer changes fur, feather and fin detail with size, reuses the geometry between frames and slows down for sleeping pets.
+
+The app uses transparent Win32 windows and draws cleanup tools and prank effects with GDI+. A GPU supporting Direct3D feature level 11.0 is recommended. Windows' software renderer can run the app at lower detail and frame rates. Turning off Windows animation effects limits movement.
 
 ## Build and test
 
-Install Visual Studio 2022 or later with Desktop development with C++ and the Windows SDK. From the repository root, run this in a Developer Command Prompt for your processor.
+Install Visual Studio 2022 with Desktop development with C++, a Windows SDK with FXC, [Swift 6.3.2 for Windows](https://www.swift.org/install/windows/manual/), Python 3.10 or later and PowerShell 7. Use a Developer Command Prompt matching your processor. Run the following commands from the repository root.
 
-~~~bat
+```bat
 Windows\build.cmd
 .build\windows\Caldas.exe
-~~~
+```
 
-The build runs the motion tests and the app's self-test. The latter displays transparent windows briefly, draws every frame and writes a preview to `.build\windows\Windows-check.bmp`. It leaves the system pointer and preferences alone. To build the x64 installer, compile **Windows\Setup.iss** with Inno Setup 6.7 after the x64 build.
+The build runs the desktop self-test, which writes `Windows-check.bmp` and `Cuddle.bmp` to `.build\windows`. The test also steps through the activity commands, checks pose values and exercises the cleanup and mischief overlays. On a Mac, `Windows/check.sh` tests the Windows simulation bridge without Direct3D.
 
-The committed art lets you build entirely on Windows. To regenerate the animation strips on a Mac with Metal and the Swift compiler, run **Windows/render.sh**. The Windows icon uses the same artwork as **Tools/Art.swift**. For a cross-build with LLVM-MinGW on your PATH, run **Windows/cross.sh** or **TARGET=aarch64 Windows/cross.sh**.
+The [Windows workflow](../.github/workflows/windows.yml) builds and tests both architectures, extracts the portable downloads and checks duplicate launch and shutdown. For x64 it also builds the installer with Inno Setup 6, installs it, runs the installed copy and uninstalls it.

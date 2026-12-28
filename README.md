@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg"><img src="docs/download-mac.png" alt="Download for Mac (.dmg)" width="282"></a><br>
   macOS 13 or later · Apple silicon &amp; Intel<br><br>
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v1.0.0/The-Caldas-Experience-Setup-x64.exe"><strong>Download for Windows (.exe)</strong></a> ·
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.0.0/The-Caldas-Experience-Setup-x64.exe"><strong>Download for Windows (.exe)</strong></a> ·
   <a href="Windows/README.md">Arm64, portable builds and Windows guide</a><br>
   Windows 10 &amp; 11 · Free &amp; open source
 </p>
@@ -44,7 +44,7 @@ Pick a photo to watch a short clip. On your Mac, the pets wander right over your
 
 ## Install
 
-**Windows** · [Download and install the pets](Windows/README.md), then click the cat in the system tray. The files are unsigned, so Windows may show an unknown publisher warning. This first Windows version plays animations rendered from the original 3D models. The [Windows guide](Windows/README.md) lists the available activities and controls.
+**Windows** · [Install the pets or download the portable version](Windows/README.md). Click the cat near the clock and try **Together → Naps → Cuddle Up**. All four pets render in real time with Direct3D 11 and use the Mac animation and behavior code. The Windows downloads are unsigned, so you may see an unknown publisher warning.
 
 ### Mac
 
