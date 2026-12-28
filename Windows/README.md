@@ -13,7 +13,7 @@ For a ZIP, choose **Extract All** and open **Caldas.exe** inside the extracted f
 
 Windows may show an unknown publisher warning because the files are unsigned. Keep Windows security protections enabled. You can [check the SHA-256 hashes](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/SHA256SUMS.txt) or build from source.
 
-![Caldas and Amélia in Cuddle Up, drawn on Windows](../docs/windows-cuddle.png)
+![The Windows installer with all four pets and the Install and Cancel buttons](../docs/windows-setup.png)
 
 ## Try it
 
@@ -23,6 +23,8 @@ Windows may show an unknown publisher warning because the files are unsigned. Ke
 - **Desktop Mischief → Steal a Pointer Copy → Kitten Chase** starts a chase. The real pointer stays under your control unless you turn on **Allow Moving My Pointer**. Move the mouse to interrupt a carry. The pets let clicks reach your windows.
 - Hold **Alt** over a mess to clean it. Wipe both sets of scratches, scoop into the bucket, dab water drops, push soil back into the hole, sweep crumbs or circle the yarn. **Clean Up Everything** removes all marks.
 - Use **Pet Size** to change the scale or **Move Pets to This Display** to switch monitors. To open the menu on another display, put the pointer there and launch the app again with the keyboard.
+
+![Caldas and Amélia in Cuddle Up, drawn on Windows](../docs/windows-cuddle.png)
 
 ## Updates
 

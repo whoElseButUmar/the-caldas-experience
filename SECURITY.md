@@ -2,7 +2,7 @@
 
 The pets work offline on both platforms. There’s no account, advertising, usage tracking or automatic crash reporting in the app. Update checks are optional and off by default.
 
-The website serves its own artwork, fonts and videos. It sets no tracking cookies and includes no analytics scripts. Cloudflare serves the website and GitHub serves releases. Each receives ordinary request information such as your IP address when you connect.
+The website serves its own artwork, fonts and videos. It sets no tracking cookies and includes no analytics scripts. Cloudflare serves the website and GitHub serves releases. Each receives ordinary request information such as your IP address when you connect. Cloudflare also adds a Network Error Logging header to the website. Browsers that support it may send details about network failures to Cloudflare. This applies to visits to the website.
 
 ## Reporting a concern
 
