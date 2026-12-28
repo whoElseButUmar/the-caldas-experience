@@ -60,6 +60,15 @@ jobs:
       - name: Check normal launch, duplicate launch and shutdown
         shell: pwsh
         run: ./Windows/LaunchCheck.ps1 -App .build/windows/Caldas.exe
+      - name: Package and launch the portable app
+        shell: pwsh
+        run: |
+          $zip = ".build\windows\The-Caldas-Experience-${{ matrix.arch }}.zip"
+          Copy-Item -Recurse Windows\licenses .build\windows\licenses -Force
+          Copy-Item LICENSE .build\windows\LICENSE.txt
+          Compress-Archive -Path .build\windows\Caldas.exe,.build\windows\*.dll,.build\windows\licenses,.build\windows\LICENSE.txt -DestinationPath $zip -Force
+          Expand-Archive $zip -DestinationPath .build\portable
+          ./Windows/LaunchCheck.ps1 -App .build/portable/Caldas.exe
       - name: Check the per-user installer
         if: matrix.arch == 'x64'
         shell: pwsh
@@ -78,8 +87,7 @@ jobs:
         with:
           name: Windows-${{ matrix.arch }}
           path: |
-            .build/windows/*.dll
-            .build/windows/Caldas.exe
+            .build/windows/The-Caldas-Experience-*.zip
             .build/windows/Windows-check.bmp
             .build/windows/Cuddle.bmp
             .build/windows/The-Caldas-Experience-Setup-*.exe

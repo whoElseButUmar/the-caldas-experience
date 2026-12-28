@@ -15,10 +15,12 @@ inline std::vector<BYTE> read(int op,int i,int j=0) {
 
 struct Target {
     ComPtr<ID3D11Texture2D> color, depth, resolve, staging;
-    ComPtr<ID3D11RenderTargetView> view;
+    ComPtr<ID3D11RenderTargetView> view, finalView;
+    ComPtr<ID3D11ShaderResourceView> resolved;
+    ComPtr<ID3D11Texture2D> filtered;
     ComPtr<ID3D11DepthStencilView> z;
     UINT width=0,height=0;
-    void prepare(ID3D11Device* dev,UINT w,UINT h,UINT samples) {
+    void prepare(ID3D11Device* dev,UINT w,UINT h,UINT samples,bool cat) {
         if (width==w && height==h) return;
         *this=Target{};
         D3D11_TEXTURE2D_DESC desc{};
@@ -26,6 +28,7 @@ struct Target {
         desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
         desc.SampleDesc.Count=samples;
         desc.BindFlags=D3D11_BIND_RENDER_TARGET;
+        if (cat && samples==1) desc.BindFlags|=D3D11_BIND_SHADER_RESOURCE;
         check(SUCCEEDED(dev->CreateTexture2D(&desc,nullptr,&color)));
         check(SUCCEEDED(dev->CreateRenderTargetView(color.Get(),nullptr,&view)));
         desc.BindFlags=D3D11_BIND_DEPTH_STENCIL;
@@ -33,9 +36,16 @@ struct Target {
         check(SUCCEEDED(dev->CreateTexture2D(&desc,nullptr,&depth)));
         check(SUCCEEDED(dev->CreateDepthStencilView(depth.Get(),nullptr,&z)));
         desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
-        desc.BindFlags=0;
+        desc.BindFlags=cat ? D3D11_BIND_SHADER_RESOURCE : 0;
         desc.SampleDesc.Count=1;
         if (samples>1) check(SUCCEEDED(dev->CreateTexture2D(&desc,nullptr,&resolve)));
+        if (cat) {
+            check(SUCCEEDED(dev->CreateShaderResourceView(samples>1 ? resolve.Get() : color.Get(),nullptr,&resolved)));
+            desc.BindFlags=D3D11_BIND_RENDER_TARGET;
+            check(SUCCEEDED(dev->CreateTexture2D(&desc,nullptr,&filtered)));
+            check(SUCCEEDED(dev->CreateRenderTargetView(filtered.Get(),nullptr,&finalView)));
+        }
+        desc.BindFlags=0;
         desc.Usage=D3D11_USAGE_STAGING;
         desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
         check(SUCCEEDED(dev->CreateTexture2D(&desc,nullptr,&staging)));
@@ -71,7 +81,7 @@ struct Renderer {
     ComPtr<ID3D11Device> dev;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<ID3D11VertexShader> skin,hair,floor,duck,fish;
-    ComPtr<ID3D11PixelShader> shade,shadow,down,fins;
+    ComPtr<ID3D11PixelShader> shade,shadow,down,fins,filter;
     ComPtr<ID3D11Buffer> params;
     ComPtr<ID3D11ShaderResourceView> model[2];
     Geometry mesh[3], ribbons[4], grids[2][4];
@@ -106,6 +116,15 @@ struct Renderer {
         shader(100,skin); shader(101,hair); shader(102,shade);
         shader(103,floor); shader(104,shadow);
         shader(105,duck); shader(106,down); shader(107,fish); shader(108,fins);
+        shader(109,filter);
+        D3D11_SAMPLER_DESC sampling{};
+        sampling.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        sampling.AddressU=sampling.AddressV=sampling.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampling.ComparisonFunc=D3D11_COMPARISON_NEVER;
+        sampling.MaxAnisotropy=1;
+        ComPtr<ID3D11SamplerState> sampler;
+        check(SUCCEEDED(dev->CreateSamplerState(&sampling,&sampler)));
+        ctx->PSSetSamplers(0,1,sampler.GetAddressOf());
         D3D11_RASTERIZER_DESC raster{};
         raster.FillMode=D3D11_FILL_SOLID;
         raster.CullMode=D3D11_CULL_NONE;
@@ -177,7 +196,7 @@ struct Renderer {
     }
     void render(int i,UINT width,UINT height,bool joint) {
         auto& target=targets[i];
-        target.prepare(dev.Get(),width,height,samples);
+        target.prepare(dev.Get(),width,height,samples,i<2);
         ctx->OMSetRenderTargets(1,target.view.GetAddressOf(),target.z.Get());
         const FLOAT clear[4]{};
         ctx->ClearRenderTargetView(target.view.Get(),clear);
@@ -213,7 +232,18 @@ struct Renderer {
         ctx->OMSetRenderTargets(0,nullptr,nullptr);
         if (samples>1)
             ctx->ResolveSubresource(target.resolve.Get(),0,target.color.Get(),0,DXGI_FORMAT_B8G8R8A8_UNORM);
-        ctx->CopyResource(target.staging.Get(),samples>1 ? target.resolve.Get() : target.color.Get());
+        auto result=samples>1 ? target.resolve.Get() : target.color.Get();
+        if (i<2) {
+            ctx->OMSetRenderTargets(1,target.finalView.GetAddressOf(),nullptr);
+            ctx->ClearRenderTargetView(target.finalView.Get(),clear);
+            ctx->PSSetShaderResources(1,1,target.resolved.GetAddressOf());
+            draw(floor.Get(),filter.Get(),nullptr);
+            ID3D11ShaderResourceView* empty=nullptr;
+            ctx->PSSetShaderResources(1,1,&empty);
+            ctx->OMSetRenderTargets(0,nullptr,nullptr);
+            result=target.filtered.Get();
+        }
+        ctx->CopyResource(target.staging.Get(),result);
     }
 };
 } // namespace pets

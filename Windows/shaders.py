@@ -49,11 +49,25 @@ def kitten():
     code = code.replace('Output o;', 'Output o=(Output)0;').replace('int k=id%7;', 'uint k=id%7u;')
     code = code.replace('constant Settings &u','Settings u')
     code = re.sub(r'vertex Output model\(.*?float3 eye\(','''Output skin(uint id:SV_VertexID) { return deform(id,u,false); }
-    Output hair(uint id:SV_VertexID) { return deform(id,u,true); }
+    Output hair(uint id:SV_VertexID) { Output o=deform(id,u,true); o.material=1; return o; }
     float3 eye(''',code,flags=re.S)
     code = re.sub(r'fragment float4 shade\(.*?float2 q=\(p.xy', '''float4 shade(Output o):SV_Target { return illuminate(o,u); }
     float4 floorVertex(uint id:SV_VertexID):SV_Position {
         return float4(id==1 ? 3:-1,id==2 ? 3:-1,0.95,1);
+    }
+    Texture2D<float4> resolved : register(t1);
+    SamplerState bilinear : register(s0);
+    float4 coatFilter(float4 p:SV_Position):SV_Target {
+        float2 pixel=1.0/u.state.zw;
+        float2 uv=p.xy*pixel;
+        float2 radius=clamp(0.00294*u.state.w/(2*u.camera.y),0.51,3.4)*pixel;
+        float4 sum=resolved.SampleLevel(bilinear,uv,0)*0.22;
+        [unroll] for(int i=0;i<6;++i) {
+            float a=float(i)*1.04719755;
+            sum+=resolved.SampleLevel(bilinear,uv+radius*float2(cos(a),sin(a)),0)*0.1;
+            sum+=resolved.SampleLevel(bilinear,uv+radius*2.21*float2(cos(a+0.52),sin(a+0.52)),0)*0.03;
+        }
+        return sum;
     }
     float4 shadow(float4 p:SV_Position):SV_Target {
         float2 q=(p.xy''',code,flags=re.S)

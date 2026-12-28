@@ -10,6 +10,7 @@
 106 RCDATA "../.build/windows/Duck-ps.cso"
 107 RCDATA "../.build/windows/Fish-vs.cso"
 108 RCDATA "../.build/windows/Fish-ps.cso"
+109 RCDATA "../.build/windows/Cat-coatFilter.cso"
 1 VERSIONINFO
 FILEVERSION 2,0,0,0
 PRODUCTVERSION 2,0,0,0

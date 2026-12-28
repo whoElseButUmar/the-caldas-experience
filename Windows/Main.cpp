@@ -286,11 +286,14 @@ struct Desktop {
         std::wstring sections[12];
         int n=engine(Label,group,-1,nullptr);
         for (int i=0;i<n;++i) {
+            if (group==5 && i==22) continue; // Follow My Pointer already has a persistent control.
             if (group==3 && (i==0 || i==1 || i==2 || i==7 || i==14)) continue;
             auto utf8=read(Label,group,i);
             wchar_t text[192]{};
             check(MultiByteToWideChar(CP_UTF8,0,reinterpret_cast<char*>(utf8.data()),-1,text,192)>0);
             std::wstring title=text;
+            if (group==7 && !(flags&2) && title.rfind(L"Steal the Pointer|",0)==0)
+                title=L"Steal a Pointer Copy|"+title.substr(title.find(L'|')+1);
             HMENU parent=m;
             auto split=title.find(L'|');
             if (split!=std::wstring::npos) {
@@ -572,6 +575,9 @@ void smoke(Desktop& d) {
     }
     check(met);
     step(65);
+    check(data[8]>0);
+    // Exercise full coat detail on machines using the software device, too.
+    d.renderer.software=false;
     d.renderer.render(0,456,252,true);
     d.renderer.targets[0].transfer(d.renderer.ctx.Get(),d.pets[0]);
     check(d.pets[0].width==456);
@@ -582,6 +588,26 @@ void smoke(Desktop& d) {
         pixel+=lerp(0xff263e50,0,pixel>>24);
     }
     screenshot("Cuddle.bmp",joint.pixels,joint.width,joint.height);
+    for (int i=0;i<4;++i) {
+        d.renderer.render(i,i<2 ? 608:444,i<2 ? 336:360,false);
+        d.renderer.targets[i].transfer(d.renderer.ctx.Get(),d.pets[i]);
+    }
+    for (int group=0;group<=10;++group) {
+        int count=engine(Label,group,-1,nullptr);
+        check(count>0 && count<100);
+        for (int n=0;n<count;++n) {
+            check(engine(Choose,group,n,nullptr)==0);
+            for (int sample=0;sample<(group==4 ? 33:11);++sample) {
+                step(30);
+                for (int pet=0;pet<4;++pet) {
+                    alignas(16) float values[1024]{400,230};
+                    int bytes=engine(Pose,pet,sample%4,values);
+                    check(bytes>0 && bytes<=4096 && bytes%4==0);
+                    for (int k=0;k<bytes/4;++k) check(std::isfinite(values[k]));
+                }
+            }
+        }
+    }
 }
 
 int run(HINSTANCE instance,bool test) {

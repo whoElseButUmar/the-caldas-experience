@@ -8,7 +8,7 @@ python shaders.py
 if ($LASTEXITCODE) { throw 'Shader translation failed' }
 $fxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\fxc.exe" | Sort-Object FullName | Select-Object -Last 1
 $failed = $false
-foreach ($s in 'Cat:skin:vs','Cat:hair:vs','Cat:shade:ps','Cat:floorVertex:vs','Cat:shadow:ps','Duck:vs:vs','Duck:ps:ps','Fish:vs:vs','Fish:ps:ps') {
+foreach ($s in 'Cat:skin:vs','Cat:hair:vs','Cat:shade:ps','Cat:floorVertex:vs','Cat:shadow:ps','Cat:coatFilter:ps','Duck:vs:vs','Duck:ps:ps','Fish:vs:vs','Fish:ps:ps') {
     $name,$entry,$stage = $s.Split(':')
     & $fxc.FullName /nologo /O3 /T "${stage}_5_0" /E $entry /Fo "$out\$name-$entry.cso" "$out\$name.hlsl"
     if ($LASTEXITCODE) { $failed = $true }
