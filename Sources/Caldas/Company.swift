@@ -213,8 +213,26 @@ struct Invitations {
     var scale: CGFloat = 1
     var startled: Float = 0
     var roaming = false
+    var duckFriend: CGPoint?
+    var duckInterest: Float = 0
+    var duckSleep = false
 
     func gesture(forHer: Bool, at feet: CGPoint) -> ((inout Pose) -> Void)? {
+        if let duckFriend, duckInterest > 0 {
+            let dx = Float((duckFriend.x - feet.x) / scale)
+            let dy = Float((duckFriend.y - feet.y) / scale)
+            let near = duckInterest * ease((210 - hypot(dx, dy)) / 67)
+            return { pose in
+                guard pose.airborne == 0 else { return }
+                let weight = near * (1 - ease(pose.run / 0.3))
+                pose.turn += ((dx > 0 ? 0.36 : -0.36) - pose.turn) * weight
+                pose.pitch += (0.34 - pose.pitch) * weight
+                pose.tilt += (forHer ? 0.15 : -0.12) * weight
+                let blink = duckSleep ? 1 : window(duckInterest, 0.2, 0.98, 0.28)
+                pose.lid = max(pose.lid, weight * blink)
+                if duckSleep { pose.lie = max(pose.lie, weight) }
+            }
+        }
         guard let shared, !(forHer && shared.waitingAlone) else {
             guard startled > 0 else { return nil }
             return { pose in

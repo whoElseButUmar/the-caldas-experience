@@ -85,7 +85,7 @@ struct Finnegan {
 
     mutating func step(
         now: Double, frame: CGRect, scale: CGFloat, pointer: CGPoint, cat: Motion?, companion: Motion? = nil,
-        duck: CGPoint? = nil, reduced: Bool
+        duck: CGPoint? = nil, friend: CGPoint? = nil, reduced: Bool
     ) -> Encounter? {
         let dt = min(0.085, max(0, Float(now - (last ?? now))))
         last = now
@@ -313,6 +313,12 @@ struct Finnegan {
         case .cruise: break
         }
         let t = pose.time
+        if let friend, activity != .flee {
+            let d = local(friend)
+            goal = inside(d + XY(118 * sin(t * 1.5), 164 + 15 * cos(t * 2)))
+            face = d.x
+            speed = 177
+        }
         // Small buoyancy corrections and a shallow arc during long traversals.
         let bob = XY(3 * sin(t * 1.3) + 2 * cos(t * 0.7), 4 * cos(t * 1.8) + 1.8 * sin(t * 0.6))
         goal += bob * (resting ? 0.18 : (activity == .surface ? 0 : 1))
@@ -372,7 +378,8 @@ struct Finnegan {
         pose.trail += (pose.bank - pose.trail) * (1 - exp(-dt * 4.7))
         pose.brake += (braking - pose.brake) * glide
         pose.effort += (effort - pose.effort) * glide
-        pose.spread += (spread - pose.spread) * glide
+        let fan: Float = friend != nil && !dart ? 0.45 + 0.42 * sin(t * 4) : 0
+        pose.spread += (max(spread, fan) - pose.spread) * glide
         let level = limit(length(velocity) / 72)
         var pitch = -0.09 - 0.27 * level - limit(velocity.y * 0.004, -0.42, 0.49)
         if activity == .surface { pitch = -0.74 - 0.07 * window(surfaceAge, 0.12, 1.12, 0.28) }

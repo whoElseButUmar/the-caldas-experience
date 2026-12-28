@@ -342,12 +342,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let available = !trackingPointer && company.meeting == nil && company.requested == nil
                 && motion.action == nil && motion.antic == nil && !desktop.cleaning
                 && (ameliaPanel == nil || company.herMotion.action == nil && company.herMotion.antic == nil)
-            let closed = duck.pose.bill < 0.32
+            let closed = !duck.quacking
             duck.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, touched: touching,
                 caldas: showCat ? motion.feet : nil, amelia: ameliaPanel == nil ? nil : company.herMotion.feet,
-                fish: showFish ? fish.center : nil, canChase: available, reduced: reduced)
-            if duckSounds && closed && duck.pose.bill >= 0.32 && duck.trick != .preen {
+                fish: showFish ? fish.center : nil, canChase: available, reduced: reduced,
+                finSpread: fish.pose.spread, kittenSleeping: wander.sleeping || (ameliaPanel != nil && company.herWalk.sleeping))
+            if duckSounds && closed && duck.quacking {
                 if quack == nil { quack = NSSound(data: Voice.quack.wave()) }
                 quack?.stop()
                 quack?.play()
@@ -394,6 +395,11 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if showDuck && duck.chasing && !reduced && !pet && !tap && !trackingPointer && !menuOpen {
             let floor = Perch.floor(screen.visibleFrame, s)
+            plans.scale = s
+            plans.roaming = true
+            plans.duckFriend = duck.feet
+            plans.duckInterest = Float(duck.greeting)
+            plans.duckSleep = !duck.sayingHello
             plans.his = duck.escape(for: motion.feet, other: together ? herFeet : nil, floor: floor)
             if together { plans.hers = duck.escape(for: herFeet, other: motion.feet, floor: floor) }
         }
@@ -543,6 +549,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: showCat ? motion : nil,
                 companion: ameliaPanel == nil ? nil : company.herMotion,
                 duck: showDuck && duck.swimmingAfterFish ? CGPoint(x: duck.feet.x, y: duck.feet.y + 52 * s) : nil,
+                friend: showDuck && duck.playingWithFish ? duck.feet : nil,
                 reduced: reduced)
             let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
             if ameliaPanel != nil {
@@ -806,11 +813,20 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let list = NSMenu()
         list.autoenablesItems = false
         menu.addItem(withTitle: "Ducky", action: nil, keyEquivalent: "").submenu = list
-        for (i, trick) in DuckTrick.allCases.enumerated() {
-            if trick == .parade || trick == .nap { list.addItem(.separator()) }
-            let item = list.addItem(withTitle: trick.rawValue, action: #selector(duckAction(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = i
+        func populate(_ menu: NSMenu, group: String?) {
+            for (i, trick) in DuckTrick.allCases.enumerated() where trick.group == group {
+                let item = menu.addItem(withTitle: trick.rawValue, action: #selector(duckAction(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = i
+            }
+        }
+        populate(list, group: nil)
+        list.addItem(.separator())
+        for group in ["Little Habits", "Games and Tricks", "Play with the Pointer", "With Friends"] {
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            list.addItem(withTitle: group, action: nil, keyEquivalent: "").submenu = submenu
+            populate(submenu, group: group)
         }
         list.addItem(.separator())
         list.addItem(withTitle: "Ducky Sounds", action: #selector(toggleQuacks), keyEquivalent: "").target = self
@@ -820,7 +836,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard showDuck, !reduced, DuckTrick.allCases.indices.contains(item.tag) else { return }
         if hidden { toggle() }
         let trick = DuckTrick.allCases[item.tag]
-        if trick == .kittens && showCat {
+        if trick.kittenGame && showCat {
             company.interrupt()
             setFollowing(caldas: false, amelia: false)
             motion.play(nil)
@@ -1021,16 +1037,23 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let list = menu.item(withTitle: "Ducky") {
             list.isHidden = !showDuck
-            for item in list.submenu?.items ?? [] where !item.isSeparatorItem {
-                if item.action == #selector(toggleQuacks) {
-                    item.state = duckSounds ? .on : .off
-                    continue
+            func refreshTricks(_ menu: NSMenu) {
+                for item in menu.items where !item.isSeparatorItem {
+                    if let children = item.submenu {
+                        refreshTricks(children)
+                        item.isHidden = children.items.allSatisfy { $0.isHidden }
+                    } else if item.action == #selector(toggleQuacks) {
+                        item.state = duckSounds ? .on : .off
+                    } else if item.action == #selector(duckAction(_:)) {
+                        let trick = DuckTrick.allCases[item.tag]
+                        item.isHidden = (trick.kittenGame && !showCat) || (trick.fishGame && !showFish)
+                        if trick == .kittens { item.title = wantsAmelia ? trick.rawValue : "Chase Caldas" }
+                        if trick == .line { item.title = wantsAmelia ? trick.rawValue : "Lead Caldas" }
+                        item.isEnabled = !reduced
+                    }
                 }
-                let trick = DuckTrick.allCases[item.tag]
-                item.isHidden = (trick == .kittens && !showCat) || (trick == .fish && !showFish)
-                if trick == .kittens { item.title = wantsAmelia ? trick.rawValue : "Chase Caldas" }
-                item.isEnabled = !reduced
             }
+            if let submenu = list.submenu { refreshTricks(submenu) }
         }
         if let fishMenu = menu.item(withTitle: "Finnegan") {
             fishMenu.isHidden = !showFish

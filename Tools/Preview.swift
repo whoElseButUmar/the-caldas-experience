@@ -692,8 +692,9 @@ extension Preview {
         let frame = CGRect(x: 0, y: 0, width: 828, height: 372)
         let pointer = CGPoint(x: 217, y: 92)
         let floor = Perch.floor(frame, 1)
-        for (trick, count) in [(DuckTrick.squeak, 53), (.hop, 67), (.parade, 104), (.kittens, 131),
-                               (.fish, 165), (.dance, 89), (.nap, 65)] {
+        for (trick, count) in [(DuckTrick.squeak, 50), (.waddle, 96), (.shake, 82), (.pea, 85),
+                               (.balance, 88), (.ball, 121), (.parade, 86), (.kittens, 117),
+                               (.fish, 130), (.dance, 82), (.nap, 68)] {
             var bird = Ducky(), fish = Finnegan()
             var him = Motion(), her = Motion(amelia: true)
             var first = Wander(), second = Wander(startingFraction: 0.64, cautious: true)
@@ -721,7 +722,7 @@ extension Preview {
                                       duck: chest, reduced: false)
                     }
                     let wide = pair || trick == .fish
-                    let scale: CGFloat = wide ? 1.55 : (trick == .parade || trick == .hop ? 5.1 : 6)
+                    let scale: CGFloat = wide ? 1.55 : (trick == .parade || trick == .hop ? 5.1 : 5.6)
                     let cx = wide ? frame.midX : bird.feet.x
                     let shot = raster(width, height) { c in
                         c.interpolationQuality = .high

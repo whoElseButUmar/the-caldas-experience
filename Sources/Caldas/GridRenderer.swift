@@ -7,8 +7,13 @@ protocol GridPose {
     static var vertex: String { get }
     static var fragment: String { get }
     static var parts: Int { get }
+    static func fibers(_ tier: Int) -> Int
     // Both dimensions divide 960 so the vertex shader gets exact endpoints.
     static func resolution(_ part: Int, _ tier: Int) -> (Int, Int)
+}
+
+extension GridPose {
+    static func fibers(_ tier: Int) -> Int { 0 }
 }
 
 final class GridRenderer<Frame: GridPose> {
@@ -56,6 +61,13 @@ final class GridRenderer<Frame: GridPose> {
                         indices += [a, b, a + dv, b, b + dv, a + dv]
                     }
                 }
+            }
+            // Each down feather is a tapered triangle. A stable prefix keeps the
+            // same roots when changing detail levels.
+            let count = Frame.fibers(tier)
+            for i in 0..<count {
+                let base = 0x40000000 | UInt32(tier << 24) | UInt32(i << 2)
+                indices += [base, base + 1, base + 2]
             }
             ranges.append(start..<indices.count)
         }
