@@ -57,7 +57,7 @@ struct Desktop {
     double scale=1;
     int size=1;
     bool paused=false, hidden=false, locked=false, inMenu=false, real=false, moving=false;
-    bool registered=false, testing=false, failed=false, reduced=false, suspended=false;
+    bool trayV4=false, registered=false, testing=false, failed=false, reduced=false, suspended=false;
     POINT expected{};
     DWORD inputStamp=0;
     ULONGLONG previous=0, checkTime=0, retry=0, lastCarry=0;
@@ -129,7 +129,7 @@ struct Desktop {
         registered=Shell_NotifyIconW(NIM_ADD,&tray)!=FALSE;
         if (registered) {
             tray.uVersion=NOTIFYICON_VERSION_4;
-            Shell_NotifyIconW(NIM_SETVERSION,&tray);
+            trayV4=Shell_NotifyIconW(NIM_SETVERSION,&tray)!=FALSE;
         }
         return registered;
     }
@@ -181,6 +181,9 @@ struct Desktop {
         }
         if (SetCursorPos(next.x,next.y)) expected=next;
         else moving=false;
+    }
+    void cadence() const {
+        if (!testing) SetTimer(owner,1,hidden || paused || locked || suspended ? 500 : 31,nullptr);
     }
     void tick() {
         ULONGLONG now=GetTickCount64();
@@ -284,7 +287,8 @@ struct Desktop {
         else if (id>=Size && id<Size+4) { size=id-Size; layout(display); }
         else if (id>=Visible && id<Visible+4) {
             auto& a=world.p[id-Visible];
-            a.visible=hidden || !a.visible;
+            if (hidden) for (auto& pet:world.p) pet.visible=false;
+            a.visible=!a.visible;
             hidden=std::none_of(world.p.begin(),world.p.end(),[](auto& x){return x.visible;});
         } else if (id>=Follow && id<Follow+4) {
             auto& a=world.p[id-Follow];
@@ -307,15 +311,15 @@ struct Desktop {
                 if (edge.found) {
                     ledges[i]=edge.found;
                     a.level=(edge.y-area.top)/scale;
-                    a.act(pets::Sleep,randomNap());
+                    a.act(pets::Sleep,world.random(18,35));
                 }
             } else if (c==Theft && i<3) world.steal(i,logical(point));
             else if (c<=int(i==3 ? Jump : Carry)) world.command(i,Clip(c));
         }
         save();
+        cadence();
         paint();
     }
-    double randomNap() { return world.random(18,35); }
     void popup() {
         if (inMenu || testing) return;
         inMenu=true;
@@ -342,8 +346,8 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
         switch (message) {
         case WM_TIMER: d->tick(); return 0;
         case Tray:
-            if (LOWORD(l)==WM_CONTEXTMENU || LOWORD(l)==NIN_SELECT || LOWORD(l)==NIN_KEYSELECT ||
-                LOWORD(l)==WM_RBUTTONUP || LOWORD(l)==WM_LBUTTONUP) d->popup();
+            if (d->trayV4 ? (LOWORD(l)==WM_CONTEXTMENU || LOWORD(l)==NIN_SELECT || LOWORD(l)==NIN_KEYSELECT)
+                          : (l==WM_RBUTTONUP || l==WM_LBUTTONUP)) d->popup();
             return 0;
         case Reopen:
             if (d->hidden) d->command(All,{});
@@ -353,6 +357,7 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
             if (w==WTS_SESSION_LOCK || w==WTS_SESSION_UNLOCK) {
                 d->locked=w==WTS_SESSION_LOCK;
                 d->interrupt();
+                d->cadence();
                 d->paint();
             }
             return 0;
@@ -360,6 +365,7 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
             if (w==PBT_APMSUSPEND || w==PBT_APMRESUMEAUTOMATIC) {
                 d->suspended=w==PBT_APMSUSPEND;
                 d->interrupt();
+                d->cadence();
                 d->paint();
             }
             return TRUE;
@@ -411,8 +417,11 @@ void smoke(Desktop& d) {
     d.interrupt();
     constexpr int width=1200,height=840;
     std::vector<Pixel> desktop(width*height,0xff263e50);
-    for (auto& a:w.p) {
-        auto& win=d.pets[a.id];
+    unsigned checked=0;
+    for (int index=0;index<4;++index) {
+        Pet a=w.p.at(index);
+        check(a.id==index);
+        auto& win=d.pets.at(index);
         check((GetWindowLongPtrW(win.hwnd,GWL_EXSTYLE)&WS_EX_TRANSPARENT)!=0);
         for (int c=0;c<=(a.id==3 ? Jump : Carry);++c) {
             a.clip=Clip(c);
@@ -421,6 +430,7 @@ void smoke(Desktop& d) {
                 a.dir=a.id==3 ? -1 : 1;
                 win.draw(d.factory.Get(),a,{240,260},1.25);
                 check(win.lastFrame==f);
+                ++checked;
                 check(std::any_of(win.pixels,win.pixels+win.width*win.height,[](Pixel b){return b>>24>180;}));
             }
         }
@@ -429,15 +439,32 @@ void smoke(Desktop& d) {
             a.clip=a.id==3 && c==Carry ? Run : a.id==3 && c==pets::Sleep ? Turn : c;
             a.progress=0.5;
             a.dir=row==1 ? -1 : 1;
-            win.draw(d.factory.Get(),a,{150+300*a.id,145+row*168},1.);
+            POINT feet{150+300*index,145+row*168};
+            win.draw(d.factory.Get(),a,feet,1.);
+            check(IsWindowVisible(win.hwnd)!=FALSE);
+            check(std::abs(win.position.x-feet.x)<160 && std::abs(win.position.y-feet.y)<160);
+            int covered=0;
             for (int j=0;j<win.height;++j) for (int i=0;i<win.width;++i) {
                 int x=win.position.x+i,y=win.position.y+j;
                 if (x<0 || x>=width || y<0 || y>=height) continue;
                 auto b=win.pixels[j*win.width+i];
                 auto& bg=desktop[y*width+x];
                 bg=b+lerp(bg,0,b>>24);
+                if (b>>24>180) ++covered;
             }
+            check(covered>550);
             ++row;
+        }
+    }
+    unsigned count=0;
+    for (const auto& strip:strips) count+=strip.count;
+    check(checked==count);
+    for (int column=0;column<4;++column) {
+        for (int row=0;row<5;++row) {
+            int samples=0;
+            for (int y=row*168;y<(row+1)*168;++y) for (int x=column*300;x<(column+1)*300;++x)
+                if (desktop[y*width+x]!=0xff263e50) ++samples;
+            check(samples>500);
         }
     }
     BITMAPFILEHEADER file{};

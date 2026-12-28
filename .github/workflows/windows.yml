@@ -26,12 +26,30 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Build and test the desktop app
         run: Windows\build.cmd
         shell: cmd
+      - name: Verify all four pets in the saved Windows preview
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $image = [Drawing.Bitmap]::FromFile((Resolve-Path '.build/windows/Windows-check.bmp'))
+          try {
+            foreach ($column in 0..3) {
+              foreach ($row in 0..4) {
+                $samples = 0
+                for ($y = 0; $y -lt 168; $y += 4) {
+                  for ($x = 0; $x -lt 300; $x += 4) {
+                    if ($image.GetPixel(300*$column+$x,168*$row+$y).ToArgb() -ne $image.GetPixel(0,0).ToArgb()) { $samples++ }
+                  }
+                }
+                if ($samples -lt 30) { throw "Missing pet in column $column, row $row" }
+              }
+            }
+          } finally { $image.Dispose() }
       - name: Check the per-user installer
         if: matrix.arch == 'x64'
         shell: pwsh
@@ -44,7 +62,7 @@ jobs:
           if ((Get-FileHash "$folder\Caldas.exe").Hash -ne (Get-FileHash '.build\windows\Caldas.exe').Hash) { throw "Installed file changed" }
           $remove = Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
           if ($remove.ExitCode -or (Test-Path "$folder\Caldas.exe")) { throw "Uninstall failed" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: Windows-${{ matrix.arch }}
