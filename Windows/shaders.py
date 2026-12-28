@@ -49,7 +49,19 @@ def kitten():
     code = code.replace('Output o;', 'Output o=(Output)0;').replace('int k=id%7;', 'uint k=id%7u;')
     code = code.replace('constant Settings &u','Settings u')
     code = re.sub(r'vertex Output model\(.*?float3 eye\(','''Output skin(uint id:SV_VertexID) { return deform(id,u,false); }
-    Output hair(uint id:SV_VertexID) { Output o=deform(id,u,true); o.material=1; return o; }
+    Output hair(uint id:SV_VertexID,uint batch:SV_InstanceID) {
+        uint count,stride;
+        model.GetDimensions(count,stride);
+        id+=batch*2048u*7u;
+        if (id/7u>=count) {
+            Output hidden=(Output)0;
+            hidden.pos=float4(2,2,2,1);
+            return hidden;
+        }
+        Output o=deform(id,u,true);
+        o.material=1;
+        return o;
+    }
     float3 eye(''',code,flags=re.S)
     code = re.sub(r'fragment float4 shade\(.*?float2 q=\(p.xy', '''float4 shade(Output o):SV_Target { return illuminate(o,u); }
     float4 floorVertex(uint id:SV_VertexID):SV_Position {

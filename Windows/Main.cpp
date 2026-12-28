@@ -69,6 +69,7 @@ struct Desktop {
     Renderer renderer;
     Overlay pets[4];
     std::array<std::unique_ptr<Overlay>,36> fx;
+    std::array<std::array<double,12>,36> previousEffect{};
     std::array<std::vector<BYTE>,3> sounds;
     RECT area{};
     HMONITOR display=nullptr;
@@ -213,10 +214,12 @@ struct Desktop {
         }
         for (int i=0;i<int(fx.size());++i) {
             if (i>=int(out[12])) { if (fx[i]) fx[i]->hide(); continue; }
-            double info[12]{};
-            engine(Effect,i,0,info);
+            std::array<double,12> info{};
+            engine(Effect,i,0,info.data());
+            if (!refresh && fx[i] && info==previousEffect[i] && IsWindowVisible(fx[i]->hwnd)) continue;
+            previousEffect[i]=info;
             if (!fx[i]) { fx[i]=std::make_unique<Overlay>(); fx[i]->create(); }
-            effect(*fx[i],info,physical(info[1],info[2]),scale);
+            effect(*fx[i],info.data(),physical(info[1],info[2]),scale);
         }
     }
     void tick() {
@@ -591,6 +594,14 @@ void smoke(Desktop& d) {
     for (int i=0;i<4;++i) {
         d.renderer.render(i,i<2 ? 608:444,i<2 ? 336:360,false);
         d.renderer.targets[i].transfer(d.renderer.ctx.Get(),d.pets[i]);
+    }
+    // Exercise cleanup tools and desktop effects on live layered windows.
+    Overlay panel;
+    panel.create();
+    for (int kind=0;kind<12;++kind) {
+        double info[12]{double(kind),0,0,0.22,kind<6 ? 0.15:1.,1,0,0,1,0,.2,0};
+        effect(panel,info,{80,80},1);
+        check(std::any_of(panel.pixels,panel.pixels+panel.width*panel.height,[](Pixel px){return px>>24;}));
     }
     for (int group=0;group<=10;++group) {
         int count=engine(Label,group,-1,nullptr);

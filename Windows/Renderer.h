@@ -173,19 +173,26 @@ struct Renderer {
         engine(Mesh,3,0,nullptr);
     }
     void coat(int tier) {
+        // Repeat one index pattern per 2048 roots. The vertex shader clips
+        // the unused end of the last batch before looking up a root.
+        constexpr UINT batch=2048;
         auto& geo=ribbons[tier];
         if (!geo.buffer) {
             constexpr UINT rank[]={0,4,2,6,1,5,3,7};
             constexpr UINT keep[]={4,6,7,8};
             constexpr UINT path[]={0,1,2,2,1,3,2,3,4,4,3,5,4,5,6};
-            std::vector<UINT> ids;
-            for (UINT i=0;i<mesh[2].count;++i) if (rank[i%8]<keep[tier]) {
-                for (int j=0;j<(tier<2 ? 9 : 15);++j) ids.push_back(i*7+(tier<2 && j==8 ? 6 : path[j]));
+            std::vector<uint16_t> ids;
+            for (UINT i=0;i<batch;++i) if (rank[i%8]<keep[tier]) {
+                for (int j=0;j<(tier<2 ? 9 : 15);++j) ids.push_back(uint16_t(i*7+(tier<2 && j==8 ? 6 : path[j])));
             }
-            geo.create(dev.Get(),ids.data(),UINT(ids.size()*4));
+            geo.create(dev.Get(),ids.data(),UINT(ids.size()*2));
+            geo.count=UINT(ids.size());
         }
         ctx->VSSetShaderResources(0,1,model[1].GetAddressOf());
-        draw(hair.Get(),shade.Get(),&geo);
+        ctx->VSSetShader(hair.Get(),nullptr,0);
+        ctx->PSSetShader(shade.Get(),nullptr,0);
+        ctx->IASetIndexBuffer(geo.buffer.Get(),DXGI_FORMAT_R16_UINT,0);
+        ctx->DrawIndexedInstanced(geo.count,(mesh[2].count+batch-1)/batch,0,0,0);
     }
     void draw(ID3D11VertexShader* vs,ID3D11PixelShader* ps,Geometry* geo) {
         ctx->VSSetShader(vs,nullptr,0);
