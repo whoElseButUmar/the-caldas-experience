@@ -9,7 +9,7 @@ target.mkdir(parents=True, exist_ok=True)
 def source(name):
     text = (src / (name + ".swift")).read_text(encoding="utf8").split('"""')[1]
     text = text.split("using namespace metal;")[1]
-    for old, new in (("mix(", "lerp("), ("fract(", "frac("), ("powr(", "pow("),
+    for old, new in (("dfdx(", "ddx("), ("dfdy(", "ddy("), ("mix(", "lerp("), ("fract(", "frac("), ("powr(", "pow("),
                      ("discard_fragment()", "discard"), ("[[position]]", ": SV_Position")):
         text = text.replace(old, new)
     text = re.sub(r'float([234])\(([\d.]+)\)',r'((float\1)\2)',text)
@@ -46,6 +46,7 @@ def kitten():
     cbuffer Uniforms : register(b0) {{ Settings u; row_major float4x4 bones[{parts+tails}]; }};
     StructuredBuffer<Vertex> model : register(t0);
     Output deform(uint id, Settings u, bool fur) {{''',code,flags=re.S)
+    code = code.replace('Output o;', 'Output o=(Output)0;').replace('int k=id%7;', 'uint k=id%7u;')
     code = code.replace('constant Settings &u','Settings u')
     code = re.sub(r'vertex Output model\(.*?float3 eye\(','''Output skin(uint id:SV_VertexID) { return deform(id,u,false); }
     Output hair(uint id:SV_VertexID) { return deform(id,u,true); }

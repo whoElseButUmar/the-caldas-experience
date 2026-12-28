@@ -1,4 +1,8 @@
+#if WINDOWS_PORT
+import Foundation
+#else
 import AppKit
+#endif
 
 enum Prank: String, CaseIterable {
     case heist = "Ducky"
@@ -23,6 +27,7 @@ enum Prank: String, CaseIterable {
     }
 }
 
+#if !WINDOWS_PORT
 private final class PrankView: NSView {
     var art = PrankArt.pointer
     var age: CGFloat = 0
@@ -40,9 +45,29 @@ private final class PrankView: NSView {
     }
 }
 
+#endif
+#if !WINDOWS_PORT
 @MainActor
+#endif
 final class Mischief: NSObject {
+    #if WINDOWS_PORT
+    var windows = [Ledges.Window]()
+    var effects = [(PrankArt, CGPoint, CGFloat, CGFloat)]()
+    var pointer = CGPoint.zero
+    var warp: CGPoint?
+    static var inputBusy = false
+    static var recentInput = false
+    func settings(auto: Bool, carry: Bool) { automatic = auto; real = carry }
+    func request(_ kind: Prank, now: Double) {
+        pending = kind
+        requestedAt = now
+        idleSince = now
+        wantsWalk = kind == .prints || kind.kittenGame
+    }
+    override init() { automatic = true; real = false; super.init() }
+    #else
     private let defaults: UserDefaults
+    #endif
     private var automatic: Bool
     private var real: Bool
     private var pending: Prank?
@@ -56,10 +81,15 @@ final class Mischief: NSObject {
     private var next = 0.0
     private var idleSince = 0.0
     private var previous: CGPoint?
+    #if !WINDOWS_PORT
     private var panels = [CompanionPanel]()
     private var used = 0
 
-    @MainActor private final class Scene {
+    #endif
+    #if !WINDOWS_PORT
+    @MainActor
+    #endif
+    private final class Scene {
         let kind: Prank
         let start: Double
         let frame: CGRect
@@ -83,6 +113,7 @@ final class Mischief: NSObject {
 
     private var scene: Scene?
 
+    #if !WINDOWS_PORT
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         automatic = !defaults.bool(forKey: "pauseMischief")
@@ -149,13 +180,19 @@ final class Mischief: NSObject {
         defaults.set(real, forKey: "allowPointerCarry")
     }
 
+    #endif
     func cancel() {
         scene = nil
         wantsWalk = false
         waitingForDuck = nil
         pending = nil
+        #if WINDOWS_PORT
+        warp = nil
+        effects.removeAll(keepingCapacity: true)
+        #else
         for panel in panels { panel.orderOut(nil) }
         panels.removeAll()
+        #endif
         previous = nil
     }
 
@@ -163,6 +200,19 @@ final class Mischief: NSObject {
         guard now >= scene.scanAt else { return }
         scene.scanAt = .infinity
         let frame = scene.frame
+        #if WINDOWS_PORT
+        guard let edge = WindowBite.find(windows, in: frame, scale: scene.scale, from: feet) else {
+            cancel()
+            return
+        }
+        if let existing = scene.errand?.bite {
+            if existing.id != edge.id || existing.point != edge.point { cancel() }
+        } else {
+            scene.errand = Errand(now: now, frame: frame, scale: scene.scale, pointer: .zero, bite: edge)
+            scene.anchor = feet
+        }
+        scene.scanAt = now + 0.22
+        #else
         DispatchQueue.global(qos: .utility).async { [weak self, weak scene] in
             let windows = Ledges.windows(in: frame, desktopTop: top)
             DispatchQueue.main.async {
@@ -180,8 +230,10 @@ final class Mischief: NSObject {
                 scene.scanAt = now + 0.22
             }
         }
+        #endif
     }
 
+    #if !WINDOWS_PORT
     private static var inputBusy: Bool {
         NSEvent.pressedMouseButtons != 0
             || !NSEvent.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty
@@ -193,6 +245,7 @@ final class Mischief: NSObject {
             || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) < 0.6
     }
 
+    #endif
     func step(
         now: Double, frame: CGRect, scale s: CGFloat, top: CGFloat, pointer: CGPoint,
         paused: Bool, free: Bool, showDuck: Bool, showCats: Bool, showHer: Bool, showFish: Bool,
@@ -297,6 +350,9 @@ final class Mischief: NSObject {
     }
 
     private func show(_ art: PrankArt, at p: CGPoint, age: Double, side: CGFloat = 1) {
+        #if WINDOWS_PORT
+        effects.append((art,p,CGFloat(age),side))
+        #else
         guard let run = scene else { return }
         let size = 2 * art.radius * run.scale
         let rect = CGRect(x: p.x - size / 2, y: p.y - size / 2, width: size, height: size)
@@ -316,10 +372,19 @@ final class Mischief: NSObject {
             if art == .bite { panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1) }
             panel.orderFrontRegardless()
         }
+        #endif
     }
 
     private func carryPointer(_ run: Scene, to point: CGPoint, top: CGFloat) {
         guard var carry = run.cursor else { return }
+        #if WINDOWS_PORT
+        let moved = carry.move(to: point, in: run.frame, live: pointer, busy: Self.inputBusy,
+                               descending: run.game?.phase == .pounce) {
+            warp = $0
+            return true
+        }
+        if moved { run.cursor = carry } else { cancel() }
+        #else
         var denied = false
         let moved = carry.move(
             to: point, in: run.frame, live: NSEvent.mouseLocation, busy: Self.inputBusy,
@@ -329,12 +394,15 @@ final class Mischief: NSObject {
             return !denied
         }
         if moved { run.cursor = carry } else if denied { run.cursor = nil } else { cancel() }
+        #endif
     }
 
     func render(now: Double, top: CGFloat, duck: Ducky, fish: Finnegan, his: Motion, hers: Motion) {
         guard let run = scene else { return }
+        #if !WINDOWS_PORT
         used = 0
         defer { for panel in panels.dropFirst(used) where panel.isVisible { panel.orderOut(nil) } }
+        #endif
         let s = run.scale
         let age = now - run.start
         switch run.kind {

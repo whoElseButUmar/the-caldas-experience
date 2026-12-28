@@ -87,8 +87,12 @@ struct MeetingPoint {
 }
 
 struct Wander {
-    var startingFraction: CGFloat = 0.38
-    var cautious = false
+    var startingFraction: CGFloat
+    var cautious: Bool
+    init(startingFraction: CGFloat = 0.38, cautious: Bool = false) {
+        self.startingFraction = startingFraction
+        self.cautious = cautious
+    }
     var perch: Perch { support }
     var canMeet: Bool { !inFlight && request == nil && approach == nil }
 
