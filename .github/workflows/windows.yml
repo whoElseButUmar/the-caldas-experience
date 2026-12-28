@@ -1,0 +1,55 @@
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test the desktop app
+        run: Windows\build.cmd
+        shell: cmd
+      - name: Check the per-user installer
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" Windows\Setup.iss
+          if ($LASTEXITCODE) { throw "Setup build failed" }
+          $folder = Join-Path $env:LOCALAPPDATA 'Programs\The Caldas Experience'
+          $setup = Start-Process '.build\windows\The-Caldas-Experience-Setup-x64.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($setup.ExitCode -or !(Test-Path "$folder\Caldas.exe")) { throw "Installation failed" }
+          if ((Get-FileHash "$folder\Caldas.exe").Hash -ne (Get-FileHash '.build\windows\Caldas.exe').Hash) { throw "Installed file changed" }
+          $remove = Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($remove.ExitCode -or (Test-Path "$folder\Caldas.exe")) { throw "Uninstall failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-${{ matrix.arch }}
+          path: |
+            .build/windows/Caldas.exe
+            .build/windows/Windows-check.bmp
+            .build/windows/The-Caldas-Experience-Setup-*.exe
+          if-no-files-found: error
