@@ -20,14 +20,19 @@ inline double smooth(double t) {
 inline double approach(double x, double target, double amount) {
     return x + std::clamp(target-x, -amount, amount);
 }
-struct Pet {
-    int id = 0, dir = 1;
-    bool visible = true, follow = false;
+struct Motion {
+    int dir = 1;
     double x = 0, y = 0, vx = 0, goal = 0, level = 0;
     double clock = 0, phase = 0, remaining = 0, stand = 0, curl = 0;
     double flight = 0, from = 0, to = 0, height = 0, airTime = 0;
     Clip wish = Idle, clip = Idle;
     double progress = 0;
+};
+
+struct Pet : Motion {
+    const int id;
+    bool visible = true, follow = false;
+    explicit Pet(int index) : id(index) {}
     double size() const { return id == 1 ? 0.923 : 1.; }
     const Strip& strip() const { return strips[id*11 + clip]; }
     int frame() const { return std::clamp(int(progress*strip().count),0,strip().count-1); }
@@ -61,6 +66,7 @@ struct Pet {
             flight = std::max(0.,flight-dt);
             double u = 1-flight/airTime;
             y = from + (to-from)*u - 4*height*u*(1-u);
+            if (flight==0) y=to;
             show(Jump,u);
             return;
         }
@@ -108,7 +114,7 @@ struct Pet {
 };
 
 struct World {
-    std::array<Pet,4> p{};
+    std::array<Pet,4> p{Pet(0),Pet(1),Pet(2),Pet(3)};
     double width = 0, floor = 0, time = 0;
     std::mt19937 rng;
     bool mischief = true;
@@ -131,11 +137,7 @@ struct World {
         fishTurn = fishSpeed = 0;
         for (int i=0; i<4; ++i) {
             auto& a = p[i];
-            bool shown = a.visible, follow = a.follow;
-            a = Pet{};
-            a.id = i;
-            a.visible = shown;
-            a.follow = follow;
+            static_cast<Motion&>(a) = Motion{};
             a.x = w*std::array<double,4>{0.23,0.5,0.78,0.68}[i];
             a.dir = i == 0 ? 1 : -1;
             a.level = a.y = i == 3 ? floor*0.32 : floor;

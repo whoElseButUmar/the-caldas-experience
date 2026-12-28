@@ -9,6 +9,7 @@ int main() {
         for (int j=0;j<frames;++j) {
             w.step(1./32,pointer);
             for (const auto& a : w.p) {
+                assert(&a==&w.p.at(a.id));
                 assert(a.x>=0 && a.x<w.width && a.y>=0 && a.y<=w.floor);
                 assert(a.frame()>=0 && a.frame()<a.strip().count);
                 assert(a.strip().id==100+16*a.id+a.clip);

@@ -74,7 +74,7 @@ struct Desktop {
             size=int(std::min<DWORD>(3,readSetting(L"Size",1)));
             unsigned visible=readSetting(L"Shown",15)&15, follow=readSetting(L"Follow",0);
             for (auto& a:world.p) {
-                int i=int(&a-world.p.data());
+                int i=a.id;
                 a.visible = !visible || (visible&(1u<<i));
                 a.follow = (follow&(1u<<i))!=0;
             }
@@ -398,7 +398,18 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
 // Save the exact premultiplied pixels over a solid desktop for visual checks.
 void smoke(Desktop& d) {
     auto& w=d.world;
+    auto identities = [&]() {
+        for (int i=0;i<4;++i) {
+            if (auto out=std::fopen("check.log","a")) {
+                std::fprintf(out,"slot %d pet %d at %.1f,%.1f\n",i,w.p[i].id,w.p[i].x,w.p[i].y);
+                std::fclose(out);
+            }
+            check(w.p[i].id==i);
+        }
+    };
+    identities();
     w.reset(1200,680);
+    identities();
     d.scale=1;
     HMENU menu=d.makeMenu();
     check(menu && GetMenuItemCount(menu)>12);
@@ -415,6 +426,7 @@ void smoke(Desktop& d) {
     d.command(Play+Theft,{330,350});
     check(w.carrier==0 && !d.moving);
     d.interrupt();
+    identities();
     constexpr int width=1200,height=840;
     std::vector<Pixel> desktop(width*height,0xff263e50);
     unsigned checked=0;
