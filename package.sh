@@ -3,7 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 name="The Caldas Experience"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Tools/Info.plist)
-file="The-Caldas-Experience-$version-universal.dmg"
+# GitHub serves this fixed asset name from /releases/latest/download/.
+file="The-Caldas-Experience.dmg"
+zip="The-Caldas-Experience-$version-universal.zip"
 output=.build
 notarize=false
 sign_update=false
@@ -29,6 +31,15 @@ elif [[ $# != 0 ]]; then
     exit 2
 fi
 
+# Packaging dependencies stay on the build Mac and out of the app bundle.
+installer_env=.build/installer-env
+if [[ ! -x "$installer_env/bin/python" ]]; then
+    python3 -m venv "$installer_env"
+fi
+python="$installer_env/bin/python"
+"$python" -m pip install --disable-pip-version-check --only-binary :all: --require-hashes \
+    -r Tools/Installer/requirements.txt
+
 ./build.sh
 stage=$(mktemp -d .build/disk.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
@@ -36,7 +47,6 @@ mkdir -m 755 "$stage/volume"
 app="$stage/volume/$name.app"
 image="$stage/$file"
 ditto ".build/$name.app" "$app"
-ln -s /Applications "$stage/volume/Applications"
 
 submit_and_staple() {
     local archive=$1 target=$2 report="$stage/report.plist"
@@ -67,27 +77,27 @@ if $notarize; then
     fi
 fi
 
-hdiutil create -format UDZO -fs HFS+ -volname "$name" -srcfolder "$stage/volume" "$image"
+"$python" Tools/Installer/disk_image.py build "$app" "$image"
 if $notarize; then
     codesign --sign "$identity" --timestamp "$image"
     submit_and_staple "$image" "$image"
     codesign --verify --strict "$image"
     spctl --assess --type open --context context:primary-signature --verbose=2 "$image"
 fi
-hdiutil verify "$image"
+"$python" Tools/Installer/disk_image.py verify "$app" "$image"
 (
     cd "$stage"
     shasum -a 256 "$file" > SHA256SUMS
     shasum -a 256 -c SHA256SUMS
 )
 mkdir -p "$output"
-mv "$image" "$stage/SHA256SUMS" "$output/"
+cp "$stage/SHA256SUMS" "$stage/$file.sha256"
+mv "$image" "$stage/SHA256SUMS" "$stage/$file.sha256" "$output/"
 echo "Created $output/$file"
 if $sign_update; then
-    zip="${file%.dmg}.zip"
     ditto -c -k --keepParent "$app" "$stage/$zip"
     swiftc Tools/Updater/Release.swift Tools/SignUpdate.swift -o "$stage/sign-update"
     "$stage/sign-update" "$stage/$zip"
     mv "$stage/$zip" "$stage/$zip.sig" "$output/"
-    echo "Publish $output/$zip and $output/$zip.sig alongside the disk image."
+    echo "Publish $output/$file, $output/$file.sha256, $output/$zip and $output/$zip.sig."
 fi

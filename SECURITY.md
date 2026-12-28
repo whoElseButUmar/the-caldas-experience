@@ -24,7 +24,12 @@ The service checks the [latest GitHub release](https://docs.github.com/en/rest/r
 
 Run `./package.sh --sign-update` on the release Mac. For a notarized build, add `--notarize` after that flag. The signing tool reads the private key from `~/Library/Application Support/Caldas Release Signing/update.key`. Keep a secure backup outside the repository. A replacement key won’t work with installed versions that trust the original key.
 
-Publish the DMG, `SHA256SUMS`, ZIP and matching `.zip.sig` together under a stable tag such as `v1.7.0`. The ZIP and signature are for the updater. People installing for the first time need only the DMG and its checksum.
+Create a draft release with a tag matching the app version. Attach all four files printed by the packaging script before marking it as the latest stable release.
+
+- Keep the names `The-Caldas-Experience.dmg` and `The-Caldas-Experience.dmg.sha256` for the illustrated installer and its checksum. The website follows [the latest installer](https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg) by filename.
+- Keep the version in the updater ZIP and its matching `.zip.sig`. The app looks for those exact names.
+
+After publishing, download the installer and checksum from the release. Run `shasum -a 256 -c The-Caldas-Experience.dmg.sha256` and open the image to check that the paw prints point from the app to Applications.
 
 ## Checking a release
 

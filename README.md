@@ -4,7 +4,7 @@ Caldas and Amélia are Ragdoll kittens who explore your desktop, jump onto windo
 
 <img src="docs/caldas.jpg" width="420" alt="Caldas, a cream Ragdoll kitten with blue eyes and a tilted head">
 
-[Download for Mac](https://github.com/whoElseButUmar/the-caldas-experience/releases/latest) · [Build from source](#build-from-source) · [Security and privacy](SECURITY.md) · [MIT license](LICENSE)
+[Download for Mac](https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg) · [Build from source](#build-from-source) · [Security and privacy](SECURITY.md) · [MIT license](LICENSE)
 
 ## Install
 
@@ -12,8 +12,8 @@ You need a Mac with Metal support and macOS 13 Ventura or newer. The disk image 
 
 **The download is ad hoc signed and has not been notarized by Apple.** macOS may block it. See [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445). If macOS blocks the download, you can review the source and build it locally. Leave Gatekeeper enabled.
 
-1. Download the universal DMG and `SHA256SUMS` from the same release. To check the download, run `shasum -a 256 -c SHA256SUMS` in the folder containing both files.
-2. Open the disk image, drag **The Caldas Experience** into **Applications** and eject the disk image.
+1. Download the [illustrated installer](https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg) and its [checksum](https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg.sha256). To check the download, run `shasum -a 256 -c The-Caldas-Experience.dmg.sha256` in the folder containing both files.
+2. Open the disk image and follow the paw prints to drag **The Caldas Experience** into **Applications**. Then eject the disk image.
 3. Open the app. Look for the cat in the menu bar. Choose **Pet Size → Large** for a closer look at his face and fur.
 
 To remove it, choose **Quit The Caldas Experience** in the cat menu and move the app to the Trash. There is no login item or permanent background service.
@@ -212,7 +212,9 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 | `./preview.sh .build/Mischief.mp4 --mischief` | Shows the pointer heist, window bite and sneeze using a simulated desktop. |
 | `./preview.sh .build/Ducky.mp4 --ducky` | Renders Ducky’s portrait and a silent movie with both chases. |
 | `./preview.sh .build/Ducky-Close-Up.mp4 --bill` | Shows the bill and tongue during quacks, nibbles, a sneeze, two pea catches and a yawn. |
-| `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |
+| `./package.sh` | Rebuilds the app, creates the illustrated installer and verifies its contents, Finder layout and checksum. |
+
+Packaging requires Python 3.9 or later. The first run downloads the tools listed in `Tools/Installer/requirements.txt` and checks their hashes. These tools stay in `.build/installer-env`. The finished disk image and checksum are in `.build`. See [Publishing updates](SECURITY.md#publishing-updates) for the release steps.
 
 ## Resource use
 
