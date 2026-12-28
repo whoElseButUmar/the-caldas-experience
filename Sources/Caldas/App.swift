@@ -375,6 +375,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         let top = screens.first?.frame.maxY ?? screen.frame.maxY
         if mischief.wantsWalk && !trackingMenu && !reduced && !desktop.cleaning {
+            mischief.preparedWalk()
             company.interrupt()
             motion.play(nil)
             company.herMotion.play(nil)
@@ -390,7 +391,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             duck: &duck, fish: &fish, wander: &wander, partner: &company.herWalk)
         defer {
             mischief.render(now: now, top: top, duck: duck, fish: fish,
-                            his: motion.feet, hers: company.herMotion.feet)
+                            his: motion, hers: company.herMotion)
         }
         if showDuck {
             let touching = modifiers.contains(.option)
@@ -398,7 +399,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             duck.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, touched: touching,
                 caldas: showCat ? motion.feet : nil, amelia: ameliaPanel == nil ? nil : company.herMotion.feet,
-                fish: showFish ? fish.center : nil, canChase: free, reduced: reduced,
+                fish: showFish ? fish.center : nil, canChase: free && mischief.game == nil, reduced: reduced,
                 finSpread: fish.pose.spread, kittenSleeping: wander.sleeping || (ameliaPanel != nil && company.herWalk.sleeping),
                 errand: flight)
             if duckSounds && closed && duck.quacking {
@@ -434,8 +435,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 : !company.herWalk.inFlight && herDistance < 74 * s && herDistance < hisDistance)
         let pet = hold && (pairFollows || !chooseHer && (follows || interact && (near || inspect)))
         let tap = !chooseHer && down && (follows || interact && near)
-        var plans = Invitations()
-        if together && !reduced {
+        let game = mischief.game
+        var plans = mischief.plans ?? Invitations()
+        if game == nil && together && !reduced {
             if now >= checkHour {
                 midnight = Calendar.current.component(.hour, from: Date()) == 0
                 checkHour = now + 45
@@ -447,7 +449,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     || showDuck && duck.chasing,
                 midnight: midnight)
         }
-        if showDuck && duck.chasing && !reduced && !pet && !tap && !trackingPointer {
+        if game == nil && showDuck && duck.chasing && !reduced && !pet && !tap && !trackingPointer {
             let floor = Perch.floor(screen.visibleFrame, s)
             plans.scale = s
             plans.roaming = true
@@ -475,7 +477,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         motion.update(
             pointer: pt, frame: screen.visibleFrame, scale: s, time: now,
             reduced: reduced, down: tap, hold: pet, inspect: inspect, route: route, pairedFollow: pairFollows,
-            gesture: plans.gesture(forHer: false, at: motion.feet))
+            pointerGame: game != nil, gesture: game?.gesture(her: false) ?? plans.gesture(forHer: false, at: motion.feet))
         var activeAmelia = false
         if together {
             let scanning = company.herWalk.needsFrequentScan
@@ -489,7 +491,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 pointer: pt, frame: screen.visibleFrame, scale: s, time: now, reduced: reduced,
                 down: chooseHer && down, hold: (chooseHer || pairFollows) && hold, inspect: inspect,
                 route: path, pairedFollow: pairFollows,
-                gesture: plans.gesture(forHer: true, at: herFeet))
+                pointerGame: game != nil, gesture: game?.gesture(her: true) ?? plans.gesture(forHer: true, at: herFeet))
             plans.resolve(&motion, &company.herMotion)
             let her = company.herMotion
             let following = sheFollows && (her.idle < 0.64 || her.pose.run > 0.01)
@@ -515,7 +517,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 || motion.state == .yawning || motion.state == .washing || motion.state == .pouncing)
         let asleepAlone = plans.shared?.arriving == true && plans.shared?.waitingAlone == true
         let activeRate: CGFloat =
-            fast && (!asleepAlone || activeAmelia) ? (conserve ? 30 : 60) : (conserve && !showFish ? 15 : 30)
+            (fast || game != nil) && (!asleepAlone || activeAmelia) ? (conserve ? 30 : 60) : (conserve && !showFish ? 15 : 30)
         setRate(activeRate)
         swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
         var origin = motion.feet
@@ -1059,7 +1061,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func clearMarks() { desktop.clear() }
 
     func menuWillOpen(_ menu: NSMenu) {
-        mischief.refresh(menu, duck: showDuck, cats: showCat, fish: showFish, paused: hidden || reduced)
+        mischief.refresh(menu, duck: showDuck, cats: showCat, her: ameliaPanel != nil, fish: showFish, paused: hidden || reduced)
         updates.refresh(menu)
         menuOpen = true
         if let all = menu.items.first(where: { $0.action == #selector(toggle) }) {

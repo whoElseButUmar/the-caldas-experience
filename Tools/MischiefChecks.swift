@@ -1,7 +1,65 @@
 import AppKit
 
 @main struct MischiefChecks {
+    static func kittenGames() {
+        var games = 0
+        for rate: Double in [15, 30, 60] {
+            for s: CGFloat in [0.625, 1, 1.5, 2] {
+                for reversed in [true, false] {
+                    for mode in 0..<5 {
+                        let frame = CGRect(x: reversed ? -1440 : 0, y: -215, width: 1440, height: 850)
+                        let p = CGPoint(
+                            x: frame.midX + (mode % 2 == 0 ? -48 : 48),
+                            y: frame.minY + (mode == 0 ? 55 * s : mode == 2 ? 140 * s : 515))
+                        var game = HeistRehearsal(
+                            frame: frame, scale: s, pointer: p, amelia: mode == 1,
+                            chase: mode == 2 || mode == 3, reversed: reversed, alone: mode == 4)
+                        let initial = game.game.firstHer
+                        var carried = Set<Bool>()
+                        var transfer = false
+                        var maxError: CGFloat = 0
+                        let sign: CGFloat = reversed ? -1 : 1
+                        var previous = game.arrow
+                        var grabbedAt: CGPoint?
+                        while !game.game.finished && game.now < 22 {
+                            game.step(1 / rate)
+                            let phase = game.game.phase
+                            if mode != 4 {
+                                let gap = sign * (game.her.feet.x - game.him.feet.x) / s
+                                precondition(gap > 120, "Kittens collided at \(game.now), gap \(gap), mode \(mode)")
+                            }
+                            if game.game.caught {
+                                if grabbedAt == nil {
+                                    grabbedAt = game.arrow
+                                    precondition(
+                                        hypot(game.arrow.x - previous.x, game.arrow.y - previous.y) < 22 * s)
+                                }
+                                carried.insert(game.game.belongsToHer)
+                            }
+                            if phase == .steal {
+                                transfer = true
+                                let a = game.game.mouth(game.him)
+                                let b = game.game.mouth(game.her)
+                                maxError = max(maxError, hypot(a.x - b.x, a.y - b.y) / s)
+                            }
+                            precondition(frame.contains(game.arrow))
+                            previous = game.arrow
+                        }
+                        precondition(
+                            game.game.finished && game.game.dropped != nil, "Timeout in \(game.game.phase)")
+                        precondition(transfer == game.game.chase && maxError < 32)
+                        precondition(carried == (transfer ? [true, false] : [initial]))
+                        precondition(abs(game.arrow.x - grabbedAt!.x) > 60 * s)
+                        games += 1
+                    }
+                }
+            }
+        }
+        print("Passed \(games) solo grabs and chases with both starting orders, transfers, jumps and drops")
+    }
+
     static func main() {
+        kittenGames()
         var count = 0
         for rate: Double in [15, 24, 30, 60] {
             for scale: CGFloat in [0.625, 1, 1.5, 2] {
@@ -48,6 +106,10 @@ import AppKit
         }
         precondition(!carry.move(to: q, in: frame, live: p, busy: false) { _ in false })
         precondition(carry.expected == p)
+        let descent = CGPoint(x: p.x, y: p.y - 61)
+        precondition(!carry.move(to: descent, in: frame, live: p, busy: false) { _ in fatalError() })
+        precondition(!carry.move(to: descent, in: frame, live: q, busy: false, descending: true) { _ in fatalError() })
+        precondition(carry.move(to: descent, in: frame, live: p, busy: false, descending: true) { $0 == descent })
         let w = Ledges.Window(id: 7, rect: frame.insetBy(dx: 120, dy: 80))
         let cover = Ledges.Window(id: 8, rect: CGRect(x: 100, y: 0, width: 60, height: 740))
         let find = { WindowBite.find($0, in: frame, scale: 1, from: .zero) }

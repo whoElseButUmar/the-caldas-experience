@@ -98,11 +98,13 @@ struct PointerCarry {
     // Never enqueue movement. Recheck the live pointer and buttons immediately
     // before each small move, including the first one after the approach.
     mutating func move(
-        to p: CGPoint, in frame: CGRect, live: CGPoint, busy: Bool,
+        to p: CGPoint, in frame: CGRect, live: CGPoint, busy: Bool, descending: Bool = false,
         warp: (CGPoint) -> Bool
     ) -> Bool {
+        let step = hypot(p.x - expected.x, p.y - expected.y)
+        let falling = descending && p.y < expected.y && abs(p.x - expected.x) <= 18
         guard !busy, stillIdle(live), frame.insetBy(dx: 8, dy: 8).contains(p),
-            hypot(p.x - expected.x, p.y - expected.y) <= 18
+            step <= (falling ? 72 : 18)
         else { return false }
         let next = CGPoint(x: p.x.rounded(), y: p.y.rounded())
         guard next == expected || warp(next) else { return false }

@@ -188,7 +188,13 @@ struct Wander {
         cruise = speed * scale
     }
 
-    private mutating func jump(to ledge: Perch, x: CGFloat, falling: Bool = false) {
+    // A pointer pounce lands back on the same spot, even if the game ends midair.
+    mutating func pounce(height: CGFloat) {
+        guard !inFlight, support.isFloor else { return }
+        jump(to: floor, x: feet.x, crest: height)
+    }
+
+    private mutating func jump(to ledge: Perch, x: CGFloat, falling: Bool = false, crest: CGFloat? = nil) {
         let end = CGPoint(x: ledge.clamp(x), y: ledge.y)
         let dx = end.x - feet.x
         let dy = end.y - feet.y
@@ -196,7 +202,7 @@ struct Wander {
         // Solve a parabola with the crest just above the higher landing.
         // Gravity stays constant during the flight, even on a long descent.
         let room = max(0, area.maxY - 134 * scale - max(feet.y, end.y))
-        let extra = falling ? 0 : min(room, 17 * scale + abs(dx) * 0.19)
+        let extra = falling ? 0 : min(room, crest ?? (17 * scale + abs(dx) * 0.19))
         let high = max(0, dy) + extra
         let gravity = 2580 * scale
         let seconds = max(0.14, sqrt(2 * high / gravity) + sqrt(2 * (high - dy) / gravity))

@@ -1,16 +1,23 @@
 import AppKit
 
 enum Prank: String, CaseIterable {
-    case heist = "Steal My Pointer"
+    case heist = "Ducky"
+    case caldas = "Caldas"
+    case amelia = "Amélia"
+    case chase = "Kitten Chase"
     case bite = "Take a Window Bite"
     case sneeze = "Sneeze Out Pointers"
     case prints = "Leave Inky Paw Prints"
     case bubbles = "Blow a Pointer Bubble"
 
-    func available(duck: Bool, cats: Bool, fish: Bool) -> Bool {
+    var kittenGame: Bool { self == .caldas || self == .amelia || self == .chase }
+    var takesPointer: Bool { self == .heist || kittenGame }
+
+    func available(duck: Bool, cats: Bool, fish: Bool, her: Bool = false) -> Bool {
         switch self {
         case .heist, .bite, .sneeze: return duck
-        case .prints: return cats
+        case .caldas, .prints: return cats
+        case .amelia, .chase: return cats && her
         case .bubbles: return fish
         }
     }
@@ -42,7 +49,10 @@ final class Mischief: NSObject {
     private var requestedAt = 0.0
     private var waitingForDuck: Prank?
     private var last: Prank?
-    var wantsWalk: Bool { pending == .prints }
+    private(set) var wantsWalk = false
+    func preparedWalk() { wantsWalk = false }
+    var game: KittenHeist? { scene?.game }
+    var plans: Invitations? { scene?.plans }
     private var next = 0.0
     private var idleSince = 0.0
     private var previous: CGPoint?
@@ -55,6 +65,8 @@ final class Mischief: NSObject {
         let frame: CGRect
         let scale: CGFloat
         var errand: Errand?
+        var game: KittenHeist?
+        var plans: Invitations?
         var cursor: PointerCarry?
         var anchor: CGPoint?
         var direction: CGFloat = 1
@@ -86,32 +98,43 @@ final class Mischief: NSObject {
             item.target = self
             item.tag = tag
         }
-        for (i, kind) in Prank.allCases.enumerated() { add(kind.rawValue, #selector(play(_:)), i) }
+        let players = NSMenu()
+        players.autoenablesItems = false
+        list.addItem(withTitle: "Steal My Pointer", action: nil, keyEquivalent: "").submenu = players
+        for (i, kind) in Prank.allCases.enumerated() {
+            let group = kind.takesPointer ? players : list
+            let item = group.addItem(withTitle: kind.rawValue, action: #selector(play(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+        }
         list.addItem(.separator())
         add("Automatic Mischief", #selector(toggleAutomatic))
         add("Allow Moving My Pointer", #selector(togglePointer))
     }
 
-    func refresh(_ menu: NSMenu, duck: Bool, cats: Bool, fish: Bool, paused: Bool) {
+    func refresh(_ menu: NSMenu, duck: Bool, cats: Bool, her: Bool, fish: Bool, paused: Bool) {
         cancel()
         guard let root = menu.item(withTitle: "Desktop Mischief"), let list = root.submenu else { return }
         root.isEnabled = !paused
-        for item in list.items {
+        guard let steal = list.items.first, let players = steal.submenu else { return }
+        steal.isHidden = !duck && !cats
+        steal.title = real ? "Steal My Pointer" : "Steal a Pointer Copy"
+        for item in list.items + players.items {
             if item.action == #selector(toggleAutomatic) { item.state = automatic ? .on : .off }
             if item.action == #selector(togglePointer) {
-                item.isHidden = !duck
+                item.isHidden = !duck && !cats
                 item.state = real ? .on : .off
             }
             if item.action == #selector(play(_:)) {
                 let kind = Prank.allCases[item.tag]
-                item.isHidden = !kind.available(duck: duck, cats: cats, fish: fish)
-                if kind == .heist { item.title = real ? kind.rawValue : "Steal a Pointer Copy" }
+                item.isHidden = !kind.available(duck: duck, cats: cats, fish: fish, her: her)
             }
         }
     }
 
     @objc private func play(_ item: NSMenuItem) {
         pending = Prank.allCases[item.tag]
+        wantsWalk = pending == .prints || pending?.kittenGame == true
         requestedAt = ProcessInfo.processInfo.systemUptime
         idleSince = requestedAt
     }
@@ -128,6 +151,7 @@ final class Mischief: NSObject {
 
     func cancel() {
         scene = nil
+        wantsWalk = false
         waitingForDuck = nil
         pending = nil
         for panel in panels { panel.orderOut(nil) }
@@ -195,12 +219,16 @@ final class Mischief: NSObject {
                 idleSince = now
                 return nil
             }
-            if pending == .heist && (now - idleSince < 0.75 || now - requestedAt < 1) { return nil }
+            // Give the user time to leave the menu. Only a real grab needs a still pointer.
+            if pending?.takesPointer == true && (now - requestedAt < 1 || (real && now - idleSince < 0.75)) {
+                return nil
+            }
             let choices = Prank.allCases.filter {
                 $0.available(
                     duck: showDuck && duck.trick != .nap, cats: showCats && !wander.sleeping,
-                    fish: showFish && !fish.resting)
-                    && ($0 != .heist || frame.contains(pointer))
+                    fish: showFish && !fish.resting, her: showHer && !partner.sleeping)
+                    && (!$0.takesPointer || frame.contains(pointer))
+                    && (!$0.kittenGame || (!duck.chasing && (!showHer || !partner.sleeping)))
             }
             let fresh = choices.filter { $0 != last }
             let pool = fresh.isEmpty ? choices : fresh
@@ -216,7 +244,7 @@ final class Mischief: NSObject {
             }
             pending = nil
             waitingForDuck = nil
-            guard kind.available(duck: showDuck, cats: showCats, fish: showFish) else { return nil }
+            guard kind.available(duck: showDuck, cats: showCats, fish: showFish, her: showHer) else { return nil }
             let run = Scene(kind, now, frame, s)
             scene = run
             last = kind
@@ -230,6 +258,17 @@ final class Mischief: NSObject {
                 if real && !Self.recentInput && abs(grip.x - pointer.x) < 1 && abs(grip.y - pointer.y) < 1 {
                     run.cursor = PointerCarry(expected: pointer)
                 }
+            case .caldas, .amelia, .chase:
+                wander.clearRequest()
+                partner.clearRequest()
+                let p = frame.contains(pointer) ? pointer : CGPoint(x: frame.midX, y: frame.midY)
+                let game = KittenHeist(
+                    now: now, frame: frame, scale: s, pointer: p, his: wander.feet,
+                    hers: showHer ? partner.feet : nil, amelia: kind == .amelia, chase: kind == .chase)
+                run.game = game
+                if real && !Self.recentInput && hypot(game.target.x - pointer.x, game.target.y - pointer.y) < 1 {
+                    run.cursor = PointerCarry(expected: pointer)
+                }
             case .bite: break
             case .sneeze: duck.request(.sneeze)
             case .bubbles: fish.request(.display)
@@ -239,12 +278,19 @@ final class Mischief: NSObject {
             }
         }
         guard let run = scene else { return nil }
-        guard run.frame == frame, run.scale == s, now - run.start < 11,
-            run.kind.available(duck: showDuck, cats: showCats, fish: showFish),
+        guard run.frame == frame, run.scale == s, now - run.start < (run.game == nil ? 11 : 22),
+            run.kind.available(duck: showDuck, cats: showCats, fish: showFish, her: showHer),
             run.cursor.map({ !busy && $0.stillIdle(pointer) }) ?? true
         else {
             cancel()
             return nil
+        }
+        if run.game != nil {
+            if busy || run.game?.finished == true {
+                cancel()
+                return nil
+            }
+            run.plans = run.game?.plan(now: now, him: &wander, her: &partner)
         }
         if run.kind == .bite { checkEdge(run, now: now, top: top, feet: run.anchor ?? duck.feet) }
         return run.errand?.steer(now: now, duck: duck)
@@ -272,13 +318,42 @@ final class Mischief: NSObject {
         }
     }
 
-    func render(now: Double, top: CGFloat, duck: Ducky, fish: Finnegan, his: CGPoint, hers: CGPoint) {
+    private func carryPointer(_ run: Scene, to point: CGPoint, top: CGFloat) {
+        guard var carry = run.cursor else { return }
+        var denied = false
+        let moved = carry.move(
+            to: point, in: run.frame, live: NSEvent.mouseLocation, busy: Self.inputBusy,
+            descending: run.game?.phase == .pounce
+        ) {
+            denied = CGWarpMouseCursorPosition(CGPoint(x: $0.x, y: top - $0.y)) != .success
+            return !denied
+        }
+        if moved { run.cursor = carry } else if denied { run.cursor = nil } else { cancel() }
+    }
+
+    func render(now: Double, top: CGFloat, duck: Ducky, fish: Finnegan, his: Motion, hers: Motion) {
         guard let run = scene else { return }
         used = 0
         defer { for panel in panels.dropFirst(used) where panel.isVisible { panel.orderOut(nil) } }
         let s = run.scale
         let age = now - run.start
         switch run.kind {
+        case .caldas, .amelia, .chase:
+            guard let point = run.game?.arrow(him: his, her: hers), let game = run.game else { return }
+            if let carry = run.cursor {
+                guard game.caught else { return }
+                // On a long descent the jaw can travel farther than one safe cursor step.
+                let dx = point.x - carry.expected.x
+                let dy = point.y - carry.expected.y
+                let step: CGFloat = game.phase == .pounce && dy < 0 && abs(dx) < 17 ? 71 : 17
+                let k = min(1, step / max(1, hypot(dx, dy)))
+                let next = CGPoint(x: carry.expected.x + k * dx, y: carry.expected.y + k * dy)
+                carryPointer(run, to: next, top: top)
+                if game.dropped != nil && k == 1 { cancel() }
+            } else {
+                let fade = game.phase == .drop ? max(0, game.elapsed - 0.16) : 0
+                show(.pointer, at: point, age: fade, side: game.direction)
+            }
         case .heist, .bite:
             guard let route = run.errand, let contact = route.contact, now >= contact else { return }
             let t = now - contact
@@ -290,17 +365,12 @@ final class Mischief: NSObject {
                 }
                 show(.bite, at: bite.point, age: t, side: bite.inward)
                 if t < 0.65 { show(.chip, at: bill, age: t, side: route.facing) }
-            } else if var carry = run.cursor {
+            } else if run.cursor != nil {
                 if t >= 1.5 {
                     cancel()
                     return
                 }
-                var denied = false
-                let moved = carry.move(to: bill, in: run.frame, live: NSEvent.mouseLocation, busy: Self.inputBusy) {
-                    denied = CGWarpMouseCursorPosition(CGPoint(x: $0.x, y: top - $0.y)) != .success
-                    return !denied
-                }
-                if moved { run.cursor = carry } else if denied { run.cursor = nil } else { cancel() }
+                carryPointer(run, to: bill, top: top)
             } else {
                 if t >= 2.6 {
                     cancel()
@@ -340,7 +410,7 @@ final class Mischief: NSObject {
                 cancel()
                 return
             }
-            let feet = run.hers ? hers : his
+            let feet = run.hers ? hers.feet : his.feet
             let dx = feet.x - (run.anchor ?? feet).x
             if run.anchor == nil { run.anchor = feet }
             if age < 5.6 && abs(dx) >= 23 * s {

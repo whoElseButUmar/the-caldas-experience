@@ -253,7 +253,7 @@ struct Motion {
         pointer: CGPoint, frame: CGRect, scale s: CGFloat, time: Double, reduced: Bool,
         down: Bool = false, hold: Bool = false, inspect: Bool = false, route: WanderStep? = nil,
         pairedFollow: Bool = false,
-        gesture: ((inout Pose) -> Void)? = nil
+        pointerGame: Bool = false, gesture: ((inout Pose) -> Void)? = nil
     ) {
         let reset = previousTime == nil || lastFrame != frame || s != lastSize
         let dt = limit(Float(time - (previousTime ?? time - 1.0 / 60)), 0.001, 0.085)
@@ -691,7 +691,7 @@ struct Motion {
             p.yaw = releaseHeading + angleDifference(p.yaw, releaseHeading) * follow
             p.turn *= follow
         }
-        if !reduced && route?.airborne != true { gesture?(&p) }
+        if !reduced && (pointerGame || route?.airborne != true) { gesture?(&p) }
         if together && route?.pivot == nil && p.lie < 0.02 && pose.lie < 0.02 && p.jump < 0.01 {
             // Take the weight off the hips before turning, and stay up
             // through the last walking step even if the partner has sat down.

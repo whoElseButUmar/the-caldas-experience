@@ -359,6 +359,11 @@ struct Preview {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
         let renderer = try Renderer()
+        if CommandLine.arguments.contains("--heist") {
+            guard url.pathExtension == "mp4" else { throw ExportError.path }
+            try heist(url, renderer)
+            return
+        }
         if CommandLine.arguments.contains("--mischief") {
             guard url.pathExtension == "mp4" else { throw ExportError.path }
             try mischief(url, renderer)
@@ -693,6 +698,43 @@ extension Preview {
 
 extension Preview {
     // Shoot the same poses from multiple angles so the tip and hinge stay visible.
+    static func heist(_ url: URL, _ renderer: Renderer) throws {
+        let width = 1280, height = 720
+        let bg = Studio.backdrop(width, height, portrait: true)
+        let movie = try Movie(url, width, height, 30)
+        let frame = CGRect(x: 0, y: 0, width: 836, height: 415)
+        var run = HeistRehearsal(frame: frame, scale: 1, pointer: CGPoint(x: 408, y: 246),
+                                  amelia: true, chase: true)
+        var index = 0
+        while !run.game.finished && index < 520 {
+            try autoreleasepool {
+                run.step(1 / 30)
+                let shot = raster(width, height) { c in
+                    c.interpolationQuality = .high
+                    c.draw(bg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                    c.translateBy(x: 640 - 1.59 * frame.midX, y: 92)
+                    c.scaleBy(x: 1.59, y: 1.59)
+                    for cat in [run.him, run.her] {
+                        let s: Float = cat.pose.amelia ? 0.923 : 1
+                        let camera = Camera(halfWidth: 3.8 / s, halfHeight: 2.1 / s, center: 1.49 / s)
+                        let img = renderer.snapshot(cat.pose, width: 912, height: 504, camera: camera)
+                        c.draw(img, in: CGRect(x: cat.feet.x - 152, y: cat.feet.y - 24, width: 304, height: 168))
+                    }
+                    c.translateBy(x: run.arrow.x, y: run.arrow.y)
+                    PrankArt.pointer.draw(c, age: 0, direction: 1)
+                }
+                if run.game.phase == .steal && run.game.elapsed >= 0.19 && run.game.elapsed < 0.22 {
+                    try save(shot, url.deletingPathExtension().appendingPathExtension("png"))
+                }
+                try movie.append(shot, index: index)
+                index += 1
+            }
+        }
+        try movie.finish()
+        print("Rendered \(index) frames")
+    }
+
+
     // This preview draws its own window and pointer and never touches the real desktop.
     static func mischief(_ url: URL, _ renderer: Renderer) throws {
         let duck = try GridRenderer<DuckPose>(device: renderer.gpu)

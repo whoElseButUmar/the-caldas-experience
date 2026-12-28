@@ -8,7 +8,7 @@ Use [GitHub’s private vulnerability reporting form](https://github.com/whoElse
 
 The app polls the pointer location, mouse buttons and modifier state. It listens for scroll-wheel changes only in Follow Pointer mode. The desktop overlays let clicks reach the app underneath. Hold Option and move without clicking when cleaning up.
 
-Ducky carries a drawing of an arrow by default. **Desktop Mischief → Allow Moving My Pointer** lets him move the real pointer briefly on the same display. The app checks how long ago you typed or scrolled without reading key codes. Moving the pointer or pressing a mouse button interrupts the carry. The app never generates clicks, hides the pointer or disables mouse input.
+Caldas, Amélia and Ducky carry a drawing of an arrow by default. **Desktop Mischief → Allow Moving My Pointer** lets all three carry the real pointer briefly on the same display. The kittens can pass it between them during a chase. The app checks how long ago you typed or scrolled without reading key codes. Moving the pointer or pressing a mouse button interrupts the carry. The app never generates clicks, hides the pointer or disables mouse input.
 
 While the kittens explore, Ducky takes a window bite or the menu checks whether a jump is possible, the app asks macOS for a list of visible windows. It checks window numbers, positions, sizes, stacking order, opacity and process IDs to find exposed edges and skip its own windows. It ignores window titles and contents. It keeps possible landing spots and temporary bite locations in memory. A bite is a click-through drawing. The app leaves the underlying window unchanged.
 
