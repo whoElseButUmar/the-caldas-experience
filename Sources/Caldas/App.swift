@@ -45,6 +45,7 @@ final class CompanionView: NSView {
 @main
 @MainActor
 final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let updates = Updates()
     private var catPanel: CompanionPanel?
     private var ameliaPanel: CompanionPanel?
     private var company = Company(defaults: .standard)
@@ -853,6 +854,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             false
         for item in menu.items.dropFirst(catStart) { item.tag = catOnlyTag }
         menu.addItem(.separator())
+        updates.add(to: menu)
         menu.addItem(
             withTitle: "Quit The Caldas Experience", action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q")
@@ -868,6 +870,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func clearMarks() { desktop.clear() }
 
     func menuWillOpen(_ menu: NSMenu) {
+        updates.refresh(menu)
         menuOpen = true
         desktop.pause(true)
         if let all = menu.items.first(where: { $0.action == #selector(toggle) }) {

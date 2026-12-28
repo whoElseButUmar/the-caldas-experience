@@ -16,9 +16,17 @@ You need a Mac with Metal support and macOS 13 Ventura or newer. The disk image 
 2. Open the disk image, drag **The Caldas Experience** into **Applications** and eject the disk image.
 3. Open the app. Look for the cat in the menu bar. Choose **Cat Size → Large** for a closer look at his face and fur.
 
-To remove it, choose **Quit The Caldas Experience** in the cat menu and move the app to the Trash. There is no background helper or login item.
+To remove it, choose **Quit The Caldas Experience** in the cat menu and move the app to the Trash. There is no login item or permanent background service.
 
 Try **Play with Caldas → Fish Treat** to see him lick his nose, or **Roll Over** to watch him flop onto his side. Hold Option and move the pointer slowly across his cheeks to pet him.
+
+## Updates
+
+Starting with 1.7.0, choose **Check for Updates…** in the cat menu. If a newer stable release is available on GitHub, choose **Install and Restart**. The app verifies the signed download, replaces the copy you opened in Applications and restarts with your settings.
+
+For hands-free updates, turn on **Install Updates Automatically** in the same menu. It checks immediately and then once a day while the app is running. Turn it off at any time to return to manual checks. It’s off by default.
+
+If you have 1.6.5 or earlier, install the latest DMG once to get these controls. Open the app from a writable `/Applications` or `~/Applications` folder and keep its original name. If an automatic check fails, use **Check for Updates…** to retry and see the error.
 
 ## Meet Amélia
 
@@ -156,7 +164,7 @@ Install Apple’s Command Line Tools with Swift 5.9 or newer. From a reviewed co
 open ".build/The Caldas Experience.app"
 ```
 
-The script compiles both architectures, renders the icon, enables App Sandbox and the hardened runtime, and signs the app locally. No third-party packages are required. The SwiftPM executable is for development and does not apply the app bundle’s sandbox settings.
+The script compiles both architectures, renders the icon, enables App Sandbox for the pets and the hardened runtime for both the pets and updater, and signs the app locally. No third-party packages are required. The SwiftPM executable is for development and does not apply the app bundle’s sandbox settings.
 
 | Command | What it does |
 | --- | --- |

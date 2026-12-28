@@ -10,11 +10,23 @@ The app polls the pointer location, primary mouse button and modifier state. It 
 
 While the kittens explore or the menu checks whether a jump is possible, the app asks macOS for a list of visible windows. It checks window numbers, positions, sizes, stacking order, opacity and process IDs to find exposed edges and skip its own windows. It ignores window titles and contents. It keeps possible landing spots in memory.
 
-The app stores pet size, movement mode, automatic play, sound and visibility settings locally. It also saves each kitten’s activity preferences, preferred sleeping side, trust level and shared nap count. The remembered nap location stays in memory and disappears when you quit. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It makes no network requests. It has no updater, login item, privileged installer or persistent helper.
+The app stores pet size, movement mode, automatic play, sound and visibility settings locally. It also saves each kitten’s activity preferences, preferred sleeping side, trust level and shared nap count. The remembered nap location stays in memory and disappears when you quit. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It also stores your update preference and the time of the last automatic check.
+
+## In-app updates
+
+The pets run in App Sandbox without a network entitlement. A bundled XPC service handles updates outside the sandbox with your user permissions. It has no login item or privileged installer. It contacts GitHub when you choose **Check for Updates…** or enable automatic updates. Automatic checks repeat daily while the app is running. GitHub receives normal HTTPS request information such as your IP address. Pet preferences and desktop activity stay on your Mac.
+
+The service checks the [latest GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) for this repository and accepts only newer, stable versions. It verifies the ZIP’s Ed25519 signature against the public key in `Tools/Updater/Release.swift` before unpacking it. It checks the app identifier, executable name, version, minimum macOS version and code signature. It swaps the bundles in place and attempts to restore the previous copy if the replacement fails to launch.
+
+### Publishing updates
+
+Run `./package.sh --sign-update` on the release Mac. For a notarized build, add `--notarize` after that flag. The signing tool reads the private key from `~/Library/Application Support/Caldas Release Signing/update.key`. Keep a secure backup outside the repository. A replacement key won’t work with installed versions that trust the original key.
+
+Publish the DMG, `SHA256SUMS`, ZIP and matching `.zip.sig` together under a stable tag such as `v1.7.0`. The ZIP and signature are for the updater. People installing for the first time need only the DMG and its checksum.
 
 ## Checking a release
 
-The packaged app requests only the App Sandbox entitlement. It has no network or user-selected file entitlement. The release uses local ad hoc signing and the hardened runtime. There is no Apple Developer ID signature or Apple notarization ticket. The checksum detects a mismatched download. It cannot authenticate the publisher independently of GitHub.
+The release uses local ad hoc signing and the hardened runtime. There is no Apple Developer ID signature or Apple notarization ticket. The checksum detects a mismatched download. It cannot authenticate the publisher independently of GitHub.
 
 After mounting the disk image, inspect the bundle with these commands.
 

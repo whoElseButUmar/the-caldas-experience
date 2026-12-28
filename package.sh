@@ -6,6 +6,11 @@ version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Tools/I
 file="The-Caldas-Experience-$version-universal.dmg"
 output=.build
 notarize=false
+sign_update=false
+if [[ ${1:-} == --sign-update ]]; then
+    sign_update=true
+    shift
+fi
 if [[ $# == 1 && $1 == --notarize ]]; then
     notarize=true
     output=.build/notarized
@@ -20,7 +25,7 @@ if [[ $# == 1 && $1 == --notarize ]]; then
     profile=${NOTARY_PROFILE:-caldas-notary}
     xcrun notarytool history --keychain-profile "$profile" >/dev/null
 elif [[ $# != 0 ]]; then
-    echo 'Usage: ./package.sh [--notarize]' >&2
+    echo 'Usage: ./package.sh [--sign-update] [--notarize]' >&2
     exit 2
 fi
 
@@ -49,6 +54,7 @@ submit_and_staple() {
 }
 
 if $notarize; then
+    codesign --force --sign "$identity" --timestamp --options runtime "$app/Contents/XPCServices/CaldasUpdater.xpc"
     codesign --force --sign "$identity" --timestamp --options runtime \
         --entitlements Tools/App.entitlements "$app"
     codesign --verify --all-architectures --deep --strict "$app"
@@ -77,3 +83,11 @@ hdiutil verify "$image"
 mkdir -p "$output"
 mv "$image" "$stage/SHA256SUMS" "$output/"
 echo "Created $output/$file"
+if $sign_update; then
+    zip="${file%.dmg}.zip"
+    ditto -c -k --keepParent "$app" "$stage/$zip"
+    swiftc Tools/Updater/Release.swift Tools/SignUpdate.swift -o "$stage/sign-update"
+    "$stage/sign-update" "$stage/$zip"
+    mv "$stage/$zip" "$stage/$zip.sig" "$output/"
+    echo "Publish $output/$zip and $output/$zip.sig alongside the disk image."
+fi
