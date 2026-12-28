@@ -89,6 +89,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastSwim: Double = 0
     private var showFish = !UserDefaults.standard.bool(forKey: "hideFinnegan")
 
+    private let mischief = Mischief()
     private var duck = Ducky()
     private var duckPanel: CompanionPanel?
     private var showDuck: Bool { duckPanel != nil }
@@ -219,6 +220,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
+        mischief.cancel()
         screens = NSScreen.screens
         lastDuck = 0
         nextScan = 0
@@ -286,6 +288,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func stop() {
+        mischief.cancel()
         clock?.invalidate()
         clock = nil
         if let scrollMonitor {
@@ -370,17 +373,34 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let conserve =
             process.isLowPowerModeEnabled
             || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        let top = screens.first?.frame.maxY ?? screen.frame.maxY
+        if mischief.wantsWalk && !trackingMenu && !reduced && !desktop.cleaning {
+            company.interrupt()
+            motion.play(nil)
+            company.herMotion.play(nil)
+            if trackingPointer { setFollowing(caldas: false, amelia: false) }
+        }
+        let free = !trackingPointer && company.meeting == nil && company.requested == nil
+            && motion.action == nil && motion.antic == nil && !desktop.cleaning
+            && (ameliaPanel == nil || company.herMotion.action == nil && company.herMotion.antic == nil)
+        let flight = mischief.step(
+            now: now, frame: screen.visibleFrame, scale: s, top: top, pointer: pt,
+            paused: reduced || trackingMenu || desktop.cleaning, free: free,
+            showDuck: showDuck, showCats: showCat, showHer: ameliaPanel != nil, showFish: showFish,
+            duck: &duck, fish: &fish, wander: &wander, partner: &company.herWalk)
+        defer {
+            mischief.render(now: now, top: top, duck: duck, fish: fish,
+                            his: motion.feet, hers: company.herMotion.feet)
+        }
         if showDuck {
             let touching = modifiers.contains(.option)
-            let available = !trackingPointer && company.meeting == nil && company.requested == nil
-                && motion.action == nil && motion.antic == nil && !desktop.cleaning
-                && (ameliaPanel == nil || company.herMotion.action == nil && company.herMotion.antic == nil)
             let closed = !duck.quacking
             duck.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, touched: touching,
                 caldas: showCat ? motion.feet : nil, amelia: ameliaPanel == nil ? nil : company.herMotion.feet,
-                fish: showFish ? fish.center : nil, canChase: available, reduced: reduced,
-                finSpread: fish.pose.spread, kittenSleeping: wander.sleeping || (ameliaPanel != nil && company.herWalk.sleeping))
+                fish: showFish ? fish.center : nil, canChase: free, reduced: reduced,
+                finSpread: fish.pose.spread, kittenSleeping: wander.sleeping || (ameliaPanel != nil && company.herWalk.sleeping),
+                errand: flight)
             if duckSounds && closed && duck.quacking {
                 if quack == nil { quack = NSSound(data: Voice.quack.wave()) }
                 quack?.stop()
@@ -1006,6 +1026,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         addFinnegan(menu)
         addDuck(menu)
+        mischief.install(menu)
         let catStart = menu.numberOfItems
         addMovement(menu)
         addTogether(menu)
@@ -1038,6 +1059,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func clearMarks() { desktop.clear() }
 
     func menuWillOpen(_ menu: NSMenu) {
+        mischief.refresh(menu, duck: showDuck, cats: showCat, fish: showFish, paused: hidden || reduced)
         updates.refresh(menu)
         menuOpen = true
         if let all = menu.items.first(where: { $0.action == #selector(toggle) }) {

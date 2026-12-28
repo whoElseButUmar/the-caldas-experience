@@ -47,7 +47,20 @@ enum DuckTrick: String, CaseIterable {
     }
 }
 
+struct DuckFlight {
+    let feet: CGPoint
+    let yaw: Float
+    var bill: Float = 0
+    var gulp: Float = 0
+}
+
 struct Ducky {
+    private var onErrand = false
+    var freeForMischief: Bool {
+        !onErrand && !blade && pending == nil && trick != .nap && !trick.kittenGame
+            && !trick.fishGame && (age < 0 || age >= duration - 0.5)
+    }
+
     private(set) var pose = DuckPose()
     private(set) var feet = CGPoint.zero
     private(set) var trick: DuckTrick = .squeak
@@ -127,7 +140,7 @@ struct Ducky {
 
     mutating func step(now: Double, frame: CGRect, scale s: CGFloat, pointer: CGPoint,
                        touched: Bool, caldas: CGPoint?, amelia: CGPoint?, fish: CGPoint?,
-                       canChase: Bool, reduced: Bool, finSpread: Float = 0, kittenSleeping: Bool = false) {
+                       canChase: Bool, reduced: Bool, finSpread: Float = 0, kittenSleeping: Bool = false, errand: DuckFlight? = nil) {
         let dt = CGFloat(min(0.085, max(0, now - (last ?? now))))
         last = now
         let h = Float(dt)
@@ -145,6 +158,11 @@ struct Ducky {
             height = 0
             passOver = false
             destination = feet.x
+        }
+        if onErrand != (errand != nil) {
+            onErrand = errand != nil
+            if onErrand { pending = .imprint }
+            else if pending == nil { pending = .waddle }
         }
         if reduced {
             passOver = false
@@ -536,9 +554,21 @@ struct Ducky {
             }
         }
 
-        // Take a short flying detour over a passing kitten. Keep the feet down when
-        // the kitten is running away and Ducky has room to brake behind it.
-        let onPath = kittens.filter { $0.y < ground + 108 * s }
+        if let errand {
+            flap = 0
+            goal = errand.feet.x
+            speed = max(265, frame.width / (5 * s))
+            altitude = (errand.feet.y - ground) / s
+            glance = 0
+            pitch = 0.27 * errand.gulp
+            tilt = -0.11 * errand.gulp
+            bill = errand.bill
+            swallow = errand.gulp
+            eyes = errand.gulp
+            tongue = 0.36 * bill
+        }
+        // A detour during a pickup would pull the bill off the pointer.
+        let onPath = onErrand ? [] : kittens.filter { $0.y < ground + 108 * s }
         let space = onPath.map { abs($0.x - feet.x) / s }.min() ?? 1000
         if trick == .kittens || trick == .line { passOver = false }
         if space < 113 && !passOver && trick != .kittens && trick != .line {
@@ -562,6 +592,10 @@ struct Ducky {
         let delta = (min(right, max(left, goal)) - feet.x) / s
         let desired = (delta < 0 ? -1.0 : 1.0) * min(speed, sqrt(2 * 554 * abs(delta)))
         velocity += min(554 * dt, max(-554 * dt, desired - velocity))
+        if onErrand && abs(delta) <= abs(velocity * dt) + 0.15 && velocity * delta >= 0 {
+            velocity = 0
+            feet.x = min(right, max(left, goal))
+        }
         if !passOver && abs(velocity) > 4 { heading = velocity > 0 ? 1 : -1 }
         let before = feet.x
         feet.x = min(right, max(left, before + velocity * dt * s))
@@ -572,10 +606,10 @@ struct Ducky {
         feet.y = ground + height * s
         let flight = ease(Float(height / 28))
         let walking = ease(Float(abs(velocity) / 72))
-        let facing = (velocity >= 0 ? Float(1) : -1) * walking * (blade ? 0.82 : 1.29)
+        let facing = errand?.yaw ?? ((velocity >= 0 ? Float(1) : -1) * walking * (blade ? 0.82 : 1.29))
         let looking = limit(Float((watch.x - feet.x) / (s * 280)), -1, 1)
         let up = limit(Float((watch.y - feet.y - 54 * s) / (s * 500)), -1, 1)
-        if ![.preen, .nap, .snuggle, .ball, .pea, .peck, .twirl, .stroke, .bow, .nibble].contains(trick) {
+        if !onErrand && ![.preen, .nap, .snuggle, .ball, .pea, .peck, .twirl, .stroke, .bow, .nibble].contains(trick) {
             glance += looking * (0.42 - 0.29 * walking)
             pitch += up * 0.16
         }
@@ -609,7 +643,7 @@ struct Ducky {
         pose.tongue = blend(pose.tongue, tongue * active, 18)
         pose.swallow = blend(pose.swallow, swallow * active, 17)
         let silent = trick == .preen || trick == .pea || trick == .nibble || trick == .yawn || trick == .peck
-        quacking = !silent && targetBill > (quacking ? 0.14 : 0.32)
+        quacking = !onErrand && !silent && targetBill > (quacking ? 0.14 : 0.32)
         pose.step = Float(distance.truncatingRemainder(dividingBy: 48) * .pi / 24)
         pose.stride = blend(pose.stride, walking * (1 - flight))
         pose.flap = max(blend(pose.flap, flap * active, 21), flight * (0.71 + 0.29 * sin(25 * pose.time)))

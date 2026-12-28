@@ -16,6 +16,8 @@ swiftc Tools/Updater/{Release,Installer}.swift Tools/UpdateChecks.swift -o .buil
 .build/update-checks
 swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,GridRenderer,DuckRenderer,Ducky}.swift Tools/DuckChecks.swift -o .build/duck-checks
 .build/duck-checks
+swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,GridRenderer,DuckRenderer,Ducky,Ledges,Errand}.swift Tools/MischiefChecks.swift -o .build/mischief-checks
+.build/mischief-checks
 swiftc Sources/Caldas/PetSession.swift Tools/SessionChecks.swift -o .build/session-checks
 .build/session-checks
 mkdir -p .build/menu-check

@@ -359,6 +359,11 @@ struct Preview {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         guard ["mp4", "png", "gif"].contains(url.pathExtension) else { throw ExportError.path }
         let renderer = try Renderer()
+        if CommandLine.arguments.contains("--mischief") {
+            guard url.pathExtension == "mp4" else { throw ExportError.path }
+            try mischief(url, renderer)
+            return
+        }
         if CommandLine.arguments.contains("--bill") {
             guard url.pathExtension == "mp4" else { throw ExportError.path }
             try bill(url, renderer)
@@ -688,6 +693,81 @@ extension Preview {
 
 extension Preview {
     // Shoot the same poses from multiple angles so the tip and hinge stay visible.
+    // This preview draws its own window and pointer and never touches the real desktop.
+    static func mischief(_ url: URL, _ renderer: Renderer) throws {
+        let duck = try GridRenderer<DuckPose>(device: renderer.gpu)
+        let width = 1280, height = 720
+        let bg = Studio.backdrop(width, height, portrait: true)
+        let movie = try Movie(url, width, height, 30)
+        let frame = CGRect(x: 0, y: 0, width: 500, height: 280)
+        let pointer = CGPoint(x: 180, y: 100)
+        let edge = WindowBite(id: 1, point: CGPoint(x: 264, y: 123), inward: 1)
+        var index = 0
+        for scene in 0..<3 {
+            var bird = Ducky()
+            var path = Errand(now: 0, frame: frame, scale: 1, pointer: pointer,
+                              bite: scene == 1 ? edge : nil)
+            var location = pointer
+            var sneeze = CGPoint.zero
+            if scene == 2 { bird.request(.sneeze) }
+            for i in 0..<[119, 156, 83][scene] {
+                try autoreleasepool {
+                    let t = Double(i) / 30
+                    let flight = scene == 2 ? nil : path.steer(now: t, duck: bird)
+                    bird.step(now: t, frame: frame, scale: 1, pointer: location,
+                              touched: false, caldas: nil, amelia: nil, fish: nil, canChase: false,
+                              reduced: false, errand: flight)
+                    let age = t - (path.contact ?? 100)
+                    let grip = path.bill(bird.feet)
+                    if scene == 0 && age >= 0 && age < 1.5 { location = grip }
+                    if scene == 2 && i == 34 {
+                        sneeze = CGPoint(x: bird.feet.x + CGFloat(sin(bird.pose.yaw + bird.pose.glance))*36,
+                                         y: bird.feet.y + 25)
+                    }
+                    let shot = raster(width, height) { c in
+                        c.interpolationQuality = .high
+                        c.draw(bg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                        c.translateBy(x: scene == 2 ? 416 : 48, y: scene == 2 ? 224 : 82)
+                        c.scaleBy(x: 2.98, y: 2.98)
+                        func draw(_ art: PrankArt, _ p: CGPoint, _ time: Double) {
+                            c.saveGState()
+                            c.translateBy(x: p.x, y: p.y)
+                            art.draw(c, age: time, direction: 1)
+                            c.restoreGState()
+                        }
+                        if scene == 1 {
+                            let box = CGRect(x: edge.point.x, y: 18, width: 210, height: 186)
+                            let window = CGPath(roundedRect: box, cornerWidth: 9, cornerHeight: 9, transform: nil)
+                            c.saveGState()
+                            c.setShadow(offset: CGSize(width: 0, height: -4), blur: 17, color: color(0x18101c, 0.48))
+                            c.paint(window, color(0xfffbf2))
+                            c.restoreGState()
+                            for (j, ink) in [0xf36053, 0xffbf45, 0x63c850].enumerated() {
+                                c.paint(oval(box.minX + CGFloat(14 + j*11), 191, 7, 7), color(ink))
+                            }
+                            for j in 0..<7 {
+                                c.setFillColor(color(0xe0dcd8))
+                                c.fill(CGRect(x: box.minX + 15, y: CGFloat(44 + j*19), width: 160, height: 0.7))
+                            }
+                            if age >= 0 && age < 3 { draw(.bite, edge.point, age) }
+                        }
+                        let img = duck.snapshot(bird.pose, width: 770, height: 680)
+                        c.draw(img, in: CGRect(x: bird.feet.x - 77, y: bird.feet.y - 14, width: 154, height: 136))
+                        if scene == 0 { draw(.pointer, location, 0) }
+                        if scene == 1 && age >= 0 && age < 0.65 { draw(.chip, grip, age) }
+                        if scene == 2 && i >= 34 && t < 2.4 { draw(.sneeze, sneeze, t - 1.11) }
+                    }
+                    if index == 56 {
+                        try save(shot, url.deletingPathExtension().appendingPathExtension("png"))
+                    }
+                    try movie.append(shot, index: index)
+                    index += 1
+                }
+            }
+        }
+        try movie.finish()
+    }
+
     static func bill(_ url: URL, _ renderer: Renderer) throws {
         let duck = try GridRenderer<DuckPose>(device: renderer.gpu)
         let width = 1280, height = 720

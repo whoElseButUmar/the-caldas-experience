@@ -28,6 +28,18 @@ For hands-free updates, turn on **Install Updates Automatically** in the same me
 
 If you have 1.6.5 or earlier, install the latest DMG once to get these controls. Open the app from a writable `/Applications` or `~/Applications` folder and keep its original name. If an automatic check fails, use **Check for Updates…** to retry and see the error.
 
+## Desktop Mischief
+
+Open the cat menu and choose **Desktop Mischief** to play a prank now. Leave **Automatic Mischief** on and the pets occasionally surprise you during a quiet moment in free roam. Open the menu to clear a prank. Reduce Motion pauses them all.
+
+- **Steal a Pointer Copy** sends Ducky after a lookalike arrow. He carries it in his bill and drops it nearby.
+- **Take a Window Bite** leaves a scalloped mark and a few crumbs on an exposed window edge. The mark heals in three seconds. Your window still works as usual.
+- **Sneeze Out Pointers** sends seven tiny arrows flying out of Ducky’s bill.
+- **Leave Inky Paw Prints** sends Caldas or Amélia walking along the Dock. The prints fade behind them. Choosing this switches the kittens to free roam.
+- **Blow a Pointer Bubble** lets Finnegan trap a little arrow in a bubble until it pops.
+
+Want Ducky to carry the actual pointer? Turn on **Allow Moving My Pointer**. Choose **Steal My Pointer**, move the pointer near the middle of the pets’ display and leave it still. Ducky lets go after a second and a half, or sooner if you move or press a mouse button. Near screen edges he may use a copy instead. Turn the option off to go back to copies.
+
 ## Meet Ducky
 
 <img src="docs/ducky.jpg" width="540" alt="Ducky tucks a pink-handled butter knife under one wing">
@@ -172,7 +184,7 @@ At a walk, the shoulder blades slide under the coat and the hind paws land close
 
 The movement references include [eight-week-old Ragdolls at play](https://www.youtube.com/watch?v=I9VXaOzgw18&t=153s) for paw placement and tail movement, [Bowie in slow motion](https://www.youtube.com/watch?v=uHHw-m6kBxE) for weight shifts and [a study of feline hip and knee movement](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0197837) for joint motion. The stride lengths and timing are hand-tuned for this model.
 
-Caldas checks visible window positions to find ledges. He reacts to pointer position, button state and modifier keys locally. Only Follow Pointer listens for scrolling. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses.
+The pets check visible window positions to find ledges and window edges. He reacts to pointer position, button state and modifier keys locally. Only Follow Pointer uses scroll distances. During a real pointer heist Ducky checks how recently you typed or scrolled. It does not save pointer activity or contact a server. It pauses on display sleep. Reduce Motion simplifies the poses.
 
 ## Build from source
 
@@ -187,7 +199,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 
 | Command | What it does |
 | --- | --- |
-| `./check.sh` | Checks 30 Ducky actions, planted feet, 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes, menu visibility, duplicate launches, update handoff and tail stability. Use a logged-in Mac desktop. |
+| `./check.sh` | Checks pointer flights and interruptions, click-through prank panels, 30 Ducky actions, planted feet, 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes, menu visibility, duplicate launches, update handoff and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
 | `./render-check.sh` | Checks framing, face and jaw movement, and pixel differences from full detail at each size. |
 | `./duck-review.sh` | Renders six poses per action to `.build/ducky-*.png` and checks sampled frames for clipping at the edges. |
@@ -196,6 +208,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 | `./preview.sh` | Renders a silent 32-second movie and a slow-motion gait study in `.build`. The studio background appears only in the preview. |
 | `./preview.sh .build/Couple.mp4 --kittens` | Renders a short selection of shared routines and two stills. The movie skips the wait before Amélia joins Caldas. |
 | `./preview.sh .build/Activities.mp4 --review` | Films all 39 shared activities from approach through exit. The chapter list and joint positions go in `.build/Activities/`. |
+| `./preview.sh .build/Mischief.mp4 --mischief` | Shows the pointer heist, window bite and sneeze using a simulated desktop. |
 | `./preview.sh .build/Ducky.mp4 --ducky` | Renders Ducky’s portrait and a silent movie with both chases. |
 | `./preview.sh .build/Ducky-Close-Up.mp4 --bill` | Shows the bill and tongue during quacks, nibbles, a sneeze, two pea catches and a yawn. |
 | `./package.sh` | Rebuilds the app and creates a read-only disk image and SHA-256 checksum in `.build`. |

@@ -9,6 +9,10 @@ enum Ledges {
     }
 
     static func visible(in frame: CGRect, scale: CGFloat, desktopTop: CGFloat) -> [Perch] {
+        exposed(windows(in: frame, desktopTop: desktopTop), in: frame, scale: scale)
+    }
+
+    static func windows(in frame: CGRect, desktopTop: CGFloat) -> [Window] {
         guard
             let rows = CGWindowListCopyWindowInfo(
                 [.optionOnScreenOnly, .excludeDesktopElements],
@@ -29,7 +33,7 @@ enum Ledges {
             if r.intersects(frame) { windows.append(Window(id: id, rect: r)) }
             if windows.count == 64 { break }
         }
-        return exposed(windows, in: frame, scale: scale)
+        return windows
     }
 
     static func exposed(_ windows: [Window], in frame: CGRect, scale s: CGFloat) -> [Perch] {
