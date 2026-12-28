@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Caldas](#let-caldas-explore) · [Amélia](#meet-amélia) · [Finnegan](#meet-finnegan) · [Ducky](#meet-ducky)
 
-Use the cat in your menu bar to choose a game. If you’d rather see what happens on its own, leave the kittens in **Explore Freely**.
+On Mac, choose a game from the cat in the menu bar. On Windows, click the cat near the clock and use **Alt** for **Option**. [Windows controls](../Windows/README.md#try-it) If you’d rather see what happens on its own, leave the kittens in **Explore Freely**.
 
 [Pranks](#desktop-mischief) · [Shared activities](#choose-an-activity) · [Gestures](#try-these-gestures) · [Kitten antics](#kitten-antics) · [Cleaning up](#clean-up-after-caldas) · [Toys](#play-with-caldas)
 

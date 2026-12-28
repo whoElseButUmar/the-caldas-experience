@@ -1,12 +1,16 @@
 # Security and privacy
 
+The pets work offline on both platforms. There’s no account, advertising, usage tracking or automatic crash reporting in the app. Update checks are optional and off by default.
+
+The website serves its own artwork, fonts and videos. It sets no tracking cookies and includes no analytics scripts. Cloudflare serves the website and GitHub serves releases. Each receives ordinary request information such as your IP address when you connect.
+
 ## Reporting a concern
 
 Use [GitHub’s private vulnerability reporting form](https://github.com/whoElseButUmar/the-caldas-experience/security/advisories/new) for security issues. Include the version, operating system, impact and steps to reproduce. Please omit passwords, tokens and personal files. The latest public release is the supported version.
 
 ## Windows
 
-The Windows app runs under your account. The optional installer adds the app to your local Programs folder and creates a Start menu shortcut. Windows downloads are unsigned. Verify the SHA-256 checksums on the Windows release page or [build from source](Windows/README.md#build-and-test).
+The Windows app runs under your account. The offline installer requires no administrator privileges and adds no login task or service. The optional installer adds the app to your local Programs folder and creates a Start menu shortcut. Windows downloads are unsigned. Verify the SHA-256 checksums on the Windows release page or [build from source](Windows/README.md#build-and-test).
 
 The pets use pointer position, mouse button and modifier states, display boundaries and visible window edges. When a kitten follows the pointer, the app also listens for mouse wheel movement to adjust the kitten’s gaze. It reads no window titles, screen pixels or clipboard contents. Settings are stored under `HKEY_CURRENT_USER\Software\The Caldas Experience`. The installer removes that key on uninstall. The kittens save their activity preferences separately through Foundation’s local user defaults.
 
@@ -22,7 +26,7 @@ The helper runs under the current account for one check. It verifies the Windows
 
 ### Publishing a Windows update
 
-Publish the tested installer and both portable ZIPs on GitHub under `windows-vX.Y.Z` with `--latest=false`. Keep the existing asset names. Verify the public asset hashes against the tested files. Then run the following commands on the release Mac with the correct version and download directory.
+Publish both tested installers, both portable ZIPs and SHA256SUMS.txt on GitHub under `windows-vX.Y.Z` with `--latest=false`. Keep the existing asset names. Verify the public asset hashes against the tested files. Then run the following commands on the release Mac with the correct version and download directory.
 
 ```sh
 mkdir -p .build/update updates

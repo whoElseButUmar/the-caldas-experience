@@ -2,14 +2,16 @@
 
 Caldas, Amélia, Ducky and Finnegan move around your desktop in real time. Open the cat icon near the clock to choose an activity. Look under the hidden icons arrow if you don't see it.
 
-| Your PC | Windows 2.1.0 |
+| Your PC | Windows 2.2.0 |
 | --- | --- |
-| Intel or AMD, Windows 10 or 11 | [Install for x64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.1.0/The-Caldas-Experience-Setup-x64.exe) or [download the portable x64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.1.0/The-Caldas-Experience-x64.zip) |
-| Arm, including Snapdragon, Windows 11 | [Download the native Arm64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.1.0/The-Caldas-Experience-arm64.zip) |
+| Intel or AMD, Windows 10 or 11 | [Install for x64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-Setup-x64.exe) or [download the portable x64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-x64.zip) |
+| Arm, including Snapdragon, Windows 11 | [Install for Arm64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-Setup-arm64.exe) or [download the portable Arm64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-arm64.zip) |
 
-Check **Settings → System → About → System type** if you're unsure. For a ZIP, choose **Extract All** and open **Caldas.exe** inside the extracted folder. Keep the DLL files beside it. The installer adds a Start menu shortcut for your account. Both formats include the Swift runtime.
+Check **Settings → System → About → System type** if you're unsure. Both installers work offline and add a Start menu shortcut for your account. They don’t need administrator access or start the pets when you sign in.
 
-Windows may show an unknown publisher warning because the files are unsigned. Keep Windows security protections enabled. You can [check the SHA-256 hashes](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.1.0/SHA256SUMS.txt) or build from source.
+For a ZIP, choose **Extract All** and open **Caldas.exe** inside the extracted folder. Keep the DLL files beside it. Both formats include the Swift runtime.
+
+Windows may show an unknown publisher warning because the files are unsigned. Keep Windows security protections enabled. You can [check the SHA-256 hashes](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/SHA256SUMS.txt) or build from source.
 
 ![Caldas and Amélia in Cuddle Up, drawn on Windows](../docs/windows-cuddle.png)
 
@@ -24,7 +26,7 @@ Windows may show an unknown publisher warning because the files are unsigned. Ke
 
 ## Updates
 
-If you have Windows 2.0.0 or earlier, quit the pets and install 2.1.0 once to get the updater. If you use a portable copy, extract the new ZIP into a writable folder and launch the new **Caldas.exe**.
+Version 2.1.0 added the updater. If you have 2.0.0 or earlier, quit the pets and install the current version once. If you use a portable copy, extract the new ZIP into a writable folder and launch the new **Caldas.exe**.
 
 Automatic updates are off by default. Turn on **Install Updates Automatically** in the tray menu for an immediate check and daily checks while the app is running. When an update is available, the pets download the matching Windows release, verify it and restart in place with your settings.
 
@@ -33,6 +35,10 @@ For a one-time check, choose **Check for Updates…** and then **Install and Res
 Uninstall through **Settings → Apps → Installed apps** or delete the extracted folder for a portable build.
 
 ![Five Windows renders of each pet](../docs/windows-poses.png)
+
+## Privacy
+
+The pets use window edges and pointer movement locally. They don’t record your screen, read your clipboard or send usage reports. If you ask for updates, GitHub receives a download request, including your IP address. [What the pets can access and save](../SECURITY.md#windows)
 
 ## How it works
 
@@ -51,4 +57,4 @@ Windows\build.cmd
 
 The build uses the Windows .NET Framework compiler for the embedded update helper. It checks signature verification, wrong-architecture downloads, unsafe ZIP paths, locked files and rollback. It also runs the desktop self-test, which writes `Windows-check.bmp` and `Cuddle.bmp` to `.build\windows`. The test also steps through the activity commands, checks pose values and exercises the cleanup and mischief overlays. On a Mac, `Windows/check.sh` tests the Windows simulation bridge without Direct3D.
 
-The [Windows workflow](../.github/workflows/windows.yml) builds and tests both architectures, extracts the portable downloads and checks duplicate launch and shutdown. For x64 it also builds the installer with Inno Setup 6, installs it, runs the installed copy and uninstalls it.
+The [Windows workflow](../.github/workflows/windows.yml) builds and tests both architectures, extracts the portable downloads and checks duplicate launch and shutdown. It builds both installers with Inno Setup 6. Each Windows runner checks cancellation, compares installed files against the portable ZIP, opens the pets and verifies that uninstall leaves unrelated files alone.

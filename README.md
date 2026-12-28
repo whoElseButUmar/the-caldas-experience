@@ -8,11 +8,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg"><img src="docs/download-mac.png" alt="Download for Mac (.dmg)" width="282"></a><br>
-  macOS 13 or later · Apple silicon &amp; Intel<br><br>
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.1.0/The-Caldas-Experience-Setup-x64.exe"><strong>Download for Windows (.exe)</strong></a> ·
-  <a href="Windows/README.md">Arm64, portable builds and Windows guide</a><br>
-  Windows 10 &amp; 11 · Free &amp; open source
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg"><img src="docs/download-mac.png" alt="Download for Mac (.dmg)" width="252"></a>
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-Setup-x64.exe"><img src="docs/download-windows.png" alt="Download for Windows x64 (.exe)" width="296"></a><br>
+  macOS 13 or later · Windows 10 &amp; 11 on Intel or AMD<br>
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-Setup-arm64.exe">Windows 11 on Arm (Snapdragon)</a> ·
+  <a href="Windows/README.md">Portable ZIPs</a> ·
+  Free &amp; open source
 </p>
 
 <p align="center">
@@ -20,12 +21,12 @@
   <a href="#install">Install</a> ·
   <a href="docs/pet-guide.md">Pet guide</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest">Release notes</a>
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases">Release notes</a>
 </p>
 
 ## Meet the four
 
-Pick a photo to watch a short clip. On your Mac, the pets wander right over your windows and let your clicks pass through.
+Pick a photo to watch a short clip. On Mac and Windows, the pets wander right over your windows and let your clicks pass through.
 
 <p align="center">
   <a href="https://the-caldas-experience.umaraderkaoui.workers.dev/clips/caldas.mp4"><img src="docs/watch-caldas.png" width="46%" alt="Watch Caldas, the blue-eyed Ragdoll kitten"></a>
@@ -44,7 +45,13 @@ Pick a photo to watch a short clip. On your Mac, the pets wander right over your
 
 ## Install
 
-**Windows** · [Install the pets or download the portable version](Windows/README.md). Click the cat near the clock and try **Together → Naps → Cuddle Up**. All four pets render in real time with Direct3D 11 and use the Mac animation and behavior code. The Windows downloads are unsigned, so you may see an unknown publisher warning.
+### Windows
+
+1. Choose [Intel or AMD (x64)](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-Setup-x64.exe) or [Arm64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.2.0/The-Caldas-Experience-Setup-arm64.exe). Check **Settings → System → About → System type** if you’re unsure.
+2. Open the installer and choose **Install**. It adds the pets to your Start menu for your account only. You can also [run them from a portable ZIP](Windows/README.md).
+3. Click the cat near the clock. Hold <kbd>Alt</kbd> and brush a kitten’s cheeks with your pointer.
+
+Windows may show an **unknown publisher** warning because the downloads are unsigned. Keep Windows security protections on. [Check the files or build from source](Windows/README.md).
 
 ### Mac
 
@@ -69,18 +76,18 @@ shasum -a 256 -c The-Caldas-Experience.dmg.sha256
 
 </details>
 
-## Living with the pets on Mac
+## Living with the pets
 
 - **Plan a nap.** Choose **Together → Naps → Cuddle Up** or let the kittens [choose their own activities](docs/pet-guide.md#choose-an-activity).
 - **Start a chase.** Try **Desktop Mischief → Steal a Pointer Copy → Kitten Chase**. The kittens chase a copy unless you turn on **Allow Moving My Pointer**. Move your mouse to take it back.
-- **Clean up the evidence.** Hold <kbd>⌥ Option</kbd> over a scratch and wipe it with the cloth. There’s [a tool for every mess](docs/pet-guide.md#clean-up-after-caldas).
+- **Clean up the evidence.** Hold <kbd>⌥ Option</kbd> on Mac or <kbd>Alt</kbd> on Windows over a scratch and wipe it with the cloth. There’s [a tool for every mess](docs/pet-guide.md#clean-up-after-caldas).
 - **Keep just your favorites.** Hide individual pets in the cat menu. The app remembers who stayed.
 
-The pets use window positions and pointer movement to get around. They don’t capture your screen, read your clipboard or collect analytics. [Security and privacy](SECURITY.md)
+The pets work offline. They use window edges and pointer movement on your device. They never record your screen, read your clipboard or send us usage data. Update checks are optional and contact GitHub. [Security and privacy](SECURITY.md)
 
 ## Windows updates
 
-From 2.1.0, open the cat near the clock and choose **Install Updates Automatically**. The app checks daily while open and restarts after a verified update. For a one-time check, choose **Check for Updates…**. [Windows update instructions](Windows/README.md#updates)
+In version 2.1.0 or later, click the cat near the clock and choose **Install Updates Automatically**. It’s off by default. The app checks daily while open and restarts after a verified update. For a one-time check, choose **Check for Updates…**. [Windows update instructions](Windows/README.md#updates)
 
 ## Mac updates
 
