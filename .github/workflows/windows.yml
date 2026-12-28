@@ -50,6 +50,9 @@ jobs:
               }
             }
           } finally { $image.Dispose() }
+      - name: Check normal launch, duplicate launch and shutdown
+        shell: pwsh
+        run: ./Windows/LaunchCheck.ps1 -App .build/windows/Caldas.exe
       - name: Check the per-user installer
         if: matrix.arch == 'x64'
         shell: pwsh

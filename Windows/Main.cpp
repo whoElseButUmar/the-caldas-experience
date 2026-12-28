@@ -452,6 +452,11 @@ void smoke(Desktop& d) {
                 bg=b+lerp(bg,0,b>>24);
                 if (b>>24>180) ++covered;
             }
+            if (auto out=std::fopen("check.log","a")) {
+                std::fprintf(out,"pet %d frame %d at %ld,%ld size %dx%d opaque %d\n",
+                    index,row,win.position.x,win.position.y,win.width,win.height,covered);
+                std::fclose(out);
+            }
             check(covered>550);
             ++row;
         }
@@ -525,7 +530,13 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR cmd,int) {
     int result=1;
     if (SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED))) {
         try { result=run(instance,test); }
-        catch (...) {
+        catch (const std::exception& error) {
+            if (test) {
+                if (auto out=std::fopen("check.log","a")) {
+                    std::fprintf(out,"%s\n",error.what());
+                    std::fclose(out);
+                }
+            }
             if (!test) MessageBoxW(nullptr,L"Windows couldn’t display the pets. Try reopening the app.",Name,MB_ICONERROR);
         }
         CoUninitialize();

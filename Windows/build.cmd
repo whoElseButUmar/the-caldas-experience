@@ -14,8 +14,11 @@ cl %FLAGS% Checks.cpp /Fo"%OUT%\Checks.obj" /Fe"%OUT%\Checks.exe" || exit /b 1
 rc /nologo /fo "%OUT%\App.res" App.rc || exit /b 1
 cl %FLAGS% Main.cpp /Fo"%OUT%\Main.obj" /Fe"%OUT%\Caldas.exe" /link /MANIFEST:NO /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /GUARD:CF "%OUT%\App.res" user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib windowscodecs.lib dwmapi.lib shcore.lib wtsapi32.lib uuid.lib || exit /b 1
 cd "%OUT%"
+if exist check.log del check.log
 start /wait "" Caldas.exe --self-test
-exit /b %errorlevel%
+set "RESULT=%errorlevel%"
+if exist check.log type check.log
+exit /b %RESULT%
 
 :compiler
 if not defined VS exit /b 1

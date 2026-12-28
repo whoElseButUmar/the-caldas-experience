@@ -6,13 +6,16 @@
 #include <cstdint>
 #include <vector>
 #include <stdexcept>
+#include <string>
 
 namespace pets {
 using Microsoft::WRL::ComPtr;
 using Pixel = uint32_t;
-inline void check(bool ok) {
-    if (!ok) throw std::runtime_error("The Windows desktop or animation data is unavailable.");
+inline void verify(bool ok,const char* file,int line) {
+    if (!ok) throw std::runtime_error(std::string(file)+" line "+std::to_string(line)+
+                                     " (Windows error "+std::to_string(GetLastError())+")");
 }
+#define check(ok) verify((ok),__FILE__,__LINE__)
 
 struct Image {
     const Strip* strip = nullptr;
