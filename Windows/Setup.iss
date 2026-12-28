@@ -34,6 +34,7 @@ WelcomeLabel2=Caldas and Amélia have picked out a sunny window. Finnegan is rea
 FinishedHeadingLabel=The pets are home!
 FinishedLabel=Look for the cat near the clock, under the hidden icons arrow. Hold Alt and brush a kitten's cheeks with your pointer.%n%nFor a cozy first nap, choose Together > Naps > Cuddle Up.
 ButtonNext=&Install
+ClickNext=Choose Install to bring the pets home or Cancel to exit setup.
 [Files]
 Source: "licenses\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\.build\windows\*.dll"; DestDir: "{app}"; Flags: ignoreversion
