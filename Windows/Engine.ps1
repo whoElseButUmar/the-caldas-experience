@@ -2,6 +2,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $out = '..\.build\windows'
 New-Item -ItemType Directory -Force $out | Out-Null
+# Rebuild the runtime dependency set when the toolchain or architecture changes.
+Get-ChildItem "$out\*.dll" | Remove-Item
 python shaders.py
 if ($LASTEXITCODE) { throw 'Shader translation failed' }
 $fxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\fxc.exe" | Sort-Object FullName | Select-Object -Last 1
@@ -13,13 +15,9 @@ foreach ($s in 'Cat:skin:vs','Cat:hair:vs','Cat:shade:ps','Cat:floorVertex:vs','
 }
 swiftc --version
 $files = (Get-Content Sources.txt -Raw).Trim().Split(' ') | ForEach-Object { "..\Sources\Caldas\$_.swift" }
-$files += Get-ChildItem *.swift -Exclude Render.swift | ForEach-Object { $_.FullName }
+$files += Get-ChildItem *.swift | ForEach-Object { $_.FullName }
 swiftc -D WINDOWS_PORT -parse-as-library -O -whole-module-optimization -emit-library -module-name CaldasEngine @files -o "$out\CaldasEngine.dll"
 if ($LASTEXITCODE) { throw 'Swift engine build failed' }
-Get-ChildItem $out
-dumpbin /exports "$out\CaldasEngine.dll" | Select-String 'pet_'
-dumpbin /dependents "$out\CaldasEngine.dll"
-swiftc -print-target-info
 if ($failed) { throw 'Shader compilation failed' }
 $runtime = (swiftc -print-target-info | ConvertFrom-Json).paths.runtimeLibraryPaths[0]
 $vc = Get-ChildItem "$env:VCToolsRedistDir\$env:VSCMD_ARG_TGT_ARCH\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1

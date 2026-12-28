@@ -87,7 +87,7 @@ struct Finnegan {
 
     mutating func step(
         now: Double, frame: CGRect, scale: CGFloat, pointer: CGPoint, cat: Motion?, companion: Motion? = nil,
-        duck: CGPoint? = nil, friend: CGPoint? = nil, reduced: Bool
+        duck: CGPoint? = nil, friend: CGPoint? = nil, reduced: Bool, followPointer: Bool = false
     ) -> Encounter? {
         let dt = min(0.085, max(0, Float(now - (last ?? now))))
         last = now
@@ -320,6 +320,11 @@ struct Finnegan {
             goal = inside(d + XY(118 * sin(t * 1.5), 164 + 15 * cos(t * 2)))
             face = d.x
             speed = 177
+        }
+        if followPointer && !reduced {
+            goal = inside(cursor + XY(cursor.x < position.x ? 52 : -52, 14))
+            face = cursor.x
+            speed = 188
         }
         // Small buoyancy corrections and a shallow arc during long traversals.
         let bob = XY(3 * sin(t * 1.3) + 2 * cos(t * 0.7), 4 * cos(t * 1.8) + 1.8 * sin(t * 0.6))

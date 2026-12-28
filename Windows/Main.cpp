@@ -76,7 +76,7 @@ struct Desktop {
     int size=1, shown=15, follow=0, flags=5, perches=0;
     bool paused=false, hidden=false, locked=false, inMenu=false, moving=false;
     bool trayV4=false, registered=false, testing=false, failed=false, reduced=false, suspended=false;
-    bool behind=false, reject=false;
+    bool behind=false, reject=false, joined=false;
     ULONGLONG previous=0, scanAt=0, retry=0, lastCarry=0, painted[4]{};
     POINT physical(double x,double y) const {
         return {area.left+std::lround(x*scale),area.bottom-std::lround(y*scale)};
@@ -154,7 +154,14 @@ struct Desktop {
         return registered;
     }
 
+    void scrollInput() const {
+        if (testing) return;
+        bool listen=(shown & follow & 3) && !hidden && !paused && !locked && !suspended;
+        RAWINPUTDEVICE mouse{1,2, DWORD(listen ? RIDEV_INPUTSINK : RIDEV_REMOVE),listen ? owner : nullptr};
+        RegisterRawInputDevices(&mouse,1,sizeof(mouse));
+    }
     void cadence() const {
+        scrollInput();
         if (!testing) SetTimer(owner,1,hidden || paused || locked || suspended ? 500 :
                                reduced ? 170 : renderer.software ? 88 : 16,nullptr);
     }
@@ -173,6 +180,10 @@ struct Desktop {
     }
     void paint(const Data& out,ULONGLONG now,bool refresh) {
         const bool joint=out[8]!=0;
+        if (joint!=joined) {
+            joined=joint;
+            painted[0]=painted[1]=0;
+        }
         bool update[4]{};
         POINT positions[4]{};
         constexpr double widths[]={304,304,154,158}, heights[]={168,168,136,127.6}, base[]={24,24,14,63.8};
@@ -182,7 +193,9 @@ struct Desktop {
                 painted[i]=0;
                 continue;
             }
-            const int delay=(int(out[15])&(1<<i))!=0 ? 108 : i>=2 ? 29 : 14;
+            const int quiet=int(out[15]);
+            const bool napping=joint && i==0 ? (quiet&3)==3 : (quiet&(1<<i))!=0;
+            const int delay=napping ? 108 : i>=2 || (quiet&(16<<i)) ? 29 : 14;
             if (!refresh && now-painted[i]<UINT(delay)) continue;
             const double x=joint && i==0 ? (out[0]+out[2])*0.5 : out[i*2];
             positions[i]=physical(x-widths[i]/2,out[i*2+1]+heights[i]-base[i]);
@@ -212,7 +225,7 @@ struct Desktop {
         if (locked || hidden || suspended || paused) { previous=0; return; }
         POINT pt{};
         if (!GetCursorPos(&pt)) { reject=true; return; }
-        if (follow&shown&3) {
+        if (follow&shown) {
             auto screen=MonitorFromPoint(pt,MONITOR_DEFAULTTONEAREST);
             if (screen!=display) layout(screen);
         }
@@ -327,13 +340,12 @@ struct Desktop {
         const wchar_t* labels[]={L"Small",L"Medium",L"Large",L"Extra Large"};
         for (int i=0;i<4;++i) item(sizes,Size+i,labels[i]);
         CheckMenuRadioItem(sizes,Size,Size+3,Size+size,MF_BYCOMMAND);
-        subDisplay(menu);
+        item(menu,MoveHere,L"Move Pets to This Display");
         line(menu);
         item(menu,Releases,L"View Releases on GitHub");
         item(menu,Quit,L"Quit The Caldas Experience");
         return menu;
     }
-    void subDisplay(HMENU menu) { item(menu,MoveHere,L"Move Pets to This Display"); }
     void command(int id,POINT point) {
         if (!id) return;
         if (id==Quit) { DestroyWindow(owner); return; }
@@ -417,6 +429,15 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
     if (!d) return DefWindowProcW(hwnd,message,w,l);
     try {
         switch (message) {
+        case WM_INPUT: {
+            RAWINPUT input{};
+            UINT bytes=sizeof(input);
+            if (!d->inMenu && GetRawInputData(reinterpret_cast<HRAWINPUT>(l),RID_INPUT,&input,
+                &bytes,sizeof(RAWINPUTHEADER))!=UINT(-1) && input.header.dwType==RIM_TYPEMOUSE &&
+                (input.data.mouse.usButtonFlags & RI_MOUSE_WHEEL))
+                d->wheel+=short(input.data.mouse.usButtonData)/10.;
+            return DefWindowProcW(hwnd,message,w,l);
+        }
         case WM_TIMER: d->tick(); return 0;
         case Tray:
             if (d->trayV4 ? (LOWORD(l)==WM_CONTEXTMENU || LOWORD(l)==NIN_SELECT || LOWORD(l)==NIN_KEYSELECT)
@@ -467,6 +488,21 @@ LRESULT CALLBACK messages(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
     return DefWindowProcW(hwnd,message,w,l);
 }
 
+
+void screenshot(const char* path,const Pixel* pixels,int width,int height) {
+    BITMAPFILEHEADER file{};
+    BITMAPINFOHEADER info{};
+    info.biSize=sizeof(info); info.biWidth=width; info.biHeight=-height;
+    info.biBitCount=32; info.biPlanes=1;
+    file.bfType=0x4d42; file.bfOffBits=sizeof(file)+sizeof(info);
+    file.bfSize=file.bfOffBits+width*height*4;
+    FILE* out=std::fopen(path,"wb");
+    check(out!=nullptr);
+    std::fwrite(&file,sizeof(file),1,out);
+    std::fwrite(&info,sizeof(info),1,out);
+    std::fwrite(pixels,4,size_t(width)*height,out);
+    check(std::fclose(out)==0);
+}
 
 void smoke(Desktop& d) {
     HMENU menu=d.makeMenu();
@@ -539,18 +575,13 @@ void smoke(Desktop& d) {
     d.renderer.render(0,456,252,true);
     d.renderer.targets[0].transfer(d.renderer.ctx.Get(),d.pets[0]);
     check(d.pets[0].width==456);
-    BITMAPFILEHEADER file{};
-    BITMAPINFOHEADER info{};
-    info.biSize=sizeof(info); info.biWidth=width; info.biHeight=-height;
-    info.biBitCount=32; info.biPlanes=1;
-    file.bfType=0x4d42; file.bfOffBits=sizeof(file)+sizeof(info);
-    file.bfSize=file.bfOffBits+width*height*4;
-    FILE* out=std::fopen("Windows-check.bmp","wb");
-    check(out!=nullptr);
-    std::fwrite(&file,sizeof(file),1,out);
-    std::fwrite(&info,sizeof(info),1,out);
-    std::fwrite(desktop.data(),4,desktop.size(),out);
-    check(std::fclose(out)==0);
+    screenshot("Windows-check.bmp",desktop.data(),width,height);
+    auto& joint=d.pets[0];
+    for (int i=0;i<joint.width*joint.height;++i) {
+        Pixel& pixel=joint.pixels[i];
+        pixel+=lerp(0xff263e50,0,pixel>>24);
+    }
+    screenshot("Cuddle.bmp",joint.pixels,joint.width,joint.height);
 }
 
 int run(HINSTANCE instance,bool test) {

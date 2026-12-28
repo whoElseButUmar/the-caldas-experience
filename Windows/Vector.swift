@@ -69,6 +69,4 @@ struct simd_float4x4 {
 }
 func floor(_ p: V) -> V { p.rounded(.down) }
 
-@_cdecl("pet_bones")
-public func petBones() -> Int32 { Int32(boneCount) }
 enum PrankArt: Int { case pointer, bite, sneeze, paw, bubble, chip }

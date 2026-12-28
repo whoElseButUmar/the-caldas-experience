@@ -70,6 +70,7 @@ jobs:
           $setup = Start-Process '.build\windows\The-Caldas-Experience-Setup-x64.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
           if ($setup.ExitCode -or !(Test-Path "$folder\Caldas.exe")) { throw "Installation failed" }
           if ((Get-FileHash "$folder\Caldas.exe").Hash -ne (Get-FileHash '.build\windows\Caldas.exe').Hash) { throw "Installed file changed" }
+          ./Windows/LaunchCheck.ps1 -App "$folder\Caldas.exe"
           $remove = Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
           if ($remove.ExitCode -or (Test-Path "$folder\Caldas.exe")) { throw "Uninstall failed" }
       - uses: actions/upload-artifact@v6
@@ -80,5 +81,6 @@ jobs:
             .build/windows/*.dll
             .build/windows/Caldas.exe
             .build/windows/Windows-check.bmp
+            .build/windows/Cuddle.bmp
             .build/windows/The-Caldas-Experience-Setup-*.exe
           if-no-files-found: error

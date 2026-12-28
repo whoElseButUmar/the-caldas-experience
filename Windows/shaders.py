@@ -73,4 +73,3 @@ def kitten():
 
 for name, program in [('Cat',kitten()),('Duck',grid(True)),('Fish',grid(False))]:
     (target / (name+'.hlsl')).write_text(program,encoding='utf8')
-

@@ -17,6 +17,7 @@ OutputBaseFilename=The-Caldas-Experience-Setup-x64
 Compression=lzma2
 WizardStyle=modern
 [Files]
+Source: "licenses\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\.build\windows\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\.build\windows\Caldas.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"

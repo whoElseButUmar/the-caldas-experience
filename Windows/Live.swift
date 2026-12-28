@@ -23,10 +23,8 @@ private final class Live {
     var nextPurr = 0.0, nextChirp = 0.0
     var flags = 0
     var shown = 15
-    var inspect = false
-    var lastSize = 0
+
     var cleaned = false
-    var slots = [Float]()
     var model: Model?
 
     func clean(_ pt: CGPoint, active: Bool) {
@@ -86,15 +84,14 @@ private final class Live {
         let pt = CGPoint(x: input[3], y: input[4])
         let buttons = Int(input[5])
         let down = buttons & 1 != 0, hold = buttons & 2 != 0
-        inspect = buttons & 4 != 0
+        let inspect = buttons & 4 != 0
         let reduced = buttons & 8 != 0
         let menu = buttons & 16 != 0
         let show = Int(input[6])
         let follow = Int(input[7])
         flags = Int(input[8])
         if bounds != frame || show != shown {
-            pair.interrupt()
-            pranks.cancel()
+            if pair.requested == nil { pair.interrupt() }
             frame = bounds
             shown = show
             for i in marks.indices { marks[i].fit(in: frame) }
@@ -111,6 +108,8 @@ private final class Live {
         let followHim = follow & 1 != 0 && him, followHer = follow & 2 != 0 && her
         if follows & 1 != 0 && !followHim { walk.leavePointer(at: cal.feet,frame: frame,scale: 1) }
         if follows & 2 != 0 && !followHer { pair.herWalk.leavePointer(at: pair.herMotion.feet,frame: frame,scale: 1) }
+        if follow & 4 != 0 && bird.trick != .imprint { bird.request(.imprint) }
+        if follows & 4 != 0 && follow & 4 == 0 { bird.request(.waddle) }
         follows = follow
         if input[10] != 0 {
             if followHim { cal.scroll(Float(input[10])) }
@@ -193,7 +192,7 @@ private final class Live {
             let seen = fish.step(now:now,frame:frame,scale:1,pointer:pt,
                 cat:him ? cal : her ? pair.herMotion : nil, companion:both ? pair.herMotion : nil,
                 duck:duck && bird.swimmingAfterFish ? CGPoint(x:bird.feet.x,y:bird.feet.y+52) : nil,
-                friend:duck && bird.playingWithFish ? bird.feet : nil,reduced:reduced)
+                friend:duck && bird.playingWithFish ? bird.feet : nil,reduced:reduced,followPointer:follow & 8 != 0)
             cal.encounter = seen
             let delta = SIMD2<Float>(Float(fish.center.x-hers.x),Float(fish.center.y-hers.y))
             pair.herMotion.encounter = length(delta) < 267 && !reduced
@@ -234,7 +233,11 @@ private final class Live {
         input[12] = Double(marks.count + pranks.effects.count)
         input[13] = Double(ledges.count)
         input[14] = plans.shared?.behind == true ? 1 : 0
-        input[15] = Double((cal.state == .asleep ? 1 : 0) | (pair.herMotion.state == .asleep ? 2 : 0)
+        let still = !duet && !down && !hold
+        let resting = still && cal.idle > 0.5 && cal.antic == nil && cal.action == nil ? 16 : 0
+        let other = pair.herMotion
+        let restingHer = still && other.idle > 0.5 && other.antic == nil && other.action == nil ? 32 : 0
+        input[15] = Double(resting | restingHer | (cal.state == .asleep ? 1 : 0) | (pair.herMotion.state == .asleep ? 2 : 0)
                           | (bird.quiet ? 4 : 0) | (fish.settled ? 8 : 0))
     }
 }
