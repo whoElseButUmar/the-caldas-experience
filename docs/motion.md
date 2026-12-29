@@ -2,6 +2,14 @@
 
 The app calculates poses in Swift and draws them in Metal. The studies below informed the movements. Most measured adult cats, often walking in a straight line. The kittens’ proportions, turning speeds, distances and play timing are animation choices. The app uses no recorded motion or downloaded models.
 
+## Interrupt a gesture
+
+Ask for a high five and switch to a roll while the paw is up. The paw carries its speed into the new gesture. The head responds faster than the chest, and the shoulders settle as the paw comes down. If you change direction with the pointer, the kittens slow down before they head back. A change of activity during a jump leaves time to land.
+
+Ducky’s head and wings settle separately. His feet drive the sway of his body as he waddles and turns. Finnegan slows his fins and breathing as he comes to rest. When he starts swimming again halfway through a gulp, his mouth finishes closing gradually.
+
+Run `./check.sh` to exercise these transitions. [TransitionChecks.swift](../Tools/TransitionChecks.swift) interrupts gestures at 15, 30, 60 and 120 updates per second. It checks the first step after the switch and gives the pets time to settle.
+
 ## Watch the feet
 
 During a walk, each paw spends part of the stride supporting the body and the rest swinging forward. [Stabilization of cat paw trajectory during locomotion](https://pmc.ncbi.nlm.nih.gov/articles/PMC4137248/) reported about 64% contact for the front paws and 60% for the hind paws on level ground. Those fractions set the walking rhythm in [Rig.swift](../Sources/Caldas/Rig.swift). A [review of ground forces in cats](https://pubmed.ncbi.nlm.nih.gov/26118478/) found a higher peak vertical force on the front limbs. Look for the chest to settle as a front paw takes weight.

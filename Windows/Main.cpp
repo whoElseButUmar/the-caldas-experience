@@ -169,8 +169,8 @@ struct Desktop {
         if (reduced) return 170;
         if (renderer.software) return 88;
         if ((shown & quiet)==shown && !moving) return 80;
-        const int activeCats=shown & 3 & ~(quiet | (quiet>>4));
-        return activeCats || moving ? 16 : 32;
+        const int activePets=shown & ~(quiet | (quiet>>4));
+        return activePets || moving ? 16 : 32;
     }
     void schedule(int quiet) {
         const UINT next=delay(quiet);
@@ -213,7 +213,8 @@ struct Desktop {
             }
             const int quiet=int(out[15]);
             const bool napping=joint && i==0 ? (quiet&3)==3 : (quiet&(1<<i))!=0;
-            const int delay=napping ? 108 : i>=2 || (quiet&(16<<i)) ? 29 : 14;
+            const bool slow=joint && i==0 ? (quiet&48)==48 : (quiet&(16<<i))!=0;
+            const int delay=napping ? 108 : slow ? 29 : 14;
             if (!refresh && now-painted[i]<UINT(delay)) continue;
             const double x=joint && i==0 ? (out[0]+out[2])*0.5 : out[i*2];
             positions[i]=physical(x-widths[i]/2,out[i*2+1]+heights[i]-base[i]);
@@ -556,9 +557,14 @@ void smoke(Desktop& d) {
     d.paused=true;
     check(d.delay(0)==0);
     d.paused=false;
-    if (!d.reduced && !d.renderer.software) {
-        check(d.delay(0)==16 && d.delay(15)==80 && d.delay(48)==32);
-    }
+    const bool software=d.renderer.software;
+    const bool reduced=d.reduced;
+    d.renderer.software=false;
+    d.reduced=false;
+    check(d.delay(0)==16 && d.delay(15)==80 && d.delay(240)==32);
+    check(d.delay(48|128)==16 && d.delay(48|64)==16);
+    d.renderer.software=software;
+    d.reduced=reduced;
     HMENU menu=d.makeMenu();
     check(menu && GetMenuItemCount(menu)>12);
     check(GetMenuState(menu,updates::Check,MF_BYCOMMAND)==MF_ENABLED);

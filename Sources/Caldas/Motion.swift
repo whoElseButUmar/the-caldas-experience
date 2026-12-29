@@ -65,6 +65,13 @@ struct Motion {
     private var nextPause: Float = 2.6, cooldown: Float = 0, napLength: Float = 47
     private var wheelHint: Float = 0, dartHint: Float = 0, pottyCooldown: Float = 0
     private var dynamics = Dynamics()
+    private var momentum = KittenMomentum()
+    private var lastStep: Float?
+    var brisk: Bool {
+        groundSpeed > 0.35 || abs(headingRate) > 0.64 || pose.jump > 0.01
+            || length_squared(momentum.foreLeft) + length_squared(momentum.foreRight) > 0.48
+            || length_squared(momentum.neck) > 0.72 || length_squared(momentum.body) > 0.36
+    }
     private var supports = [Float?](repeating: nil, count: 4)
     private var headingRate: Float = 0
     private var paired = false
@@ -407,6 +414,7 @@ struct Motion {
             if length(goal - current) < 4 * units && length(chaseVelocity) < 13 && !reset && !anchor {
                 goal = current
             }
+            let previousVelocity = chaseVelocity
             let frequency: Float = 36 - 8 * trailing
             let decay = exp(-dt * frequency)
             let error = current - goal
@@ -418,6 +426,14 @@ struct Motion {
             if length(location - current) > speedLimit * dt {
                 location = current + norm(location - current) * speedLimit * dt
                 chaseVelocity = norm(location - current) * speedLimit
+            }
+            // Keep the weight of the previous stride when the pointer reverses.
+            // Close to the target the positioning spring handles the final stop.
+            let deltaVelocity = chaseVelocity - previousVelocity
+            let drive = 3950 * units * dt
+            if length(deltaVelocity) > drive && length(error) > 22 * units && antic == nil {
+                chaseVelocity = previousVelocity + norm(deltaVelocity) * drive
+                location = current + (previousVelocity + chaseVelocity) * (0.5 * dt)
             }
             if reset || reduced || anchor || length(current - goal) < 0.12 {
                 location = goal
@@ -452,7 +468,8 @@ struct Motion {
         let bound = ease((groundSpeed - 5.6) / 4.6)
         let run = 0.295 + 0.347 * trot + 0.358 * bound
         let stride: Float = 1.03 + 0.86 * ease(groundSpeed / 1.83) + 0.54 * trot + 1.51 * bound
-        gait += 2 * Float.pi * dt * min(4.17, speedOnGround / stride)
+        let advance = 2 * Float.pi * dt * min(4.17, speedOnGround / stride)
+        gait += advance
         gait.formTruncatingRemainder(dividingBy: 2 * Float.pi)
         let t = reduced ? 0 : clock
         var p = Pose(t: t)
@@ -725,6 +742,17 @@ struct Motion {
             p.weight = route.direction * (second - first) * 0.71
             p.tailDrag = -route.direction * 0.41 * arc
         }
+        // An in-place chase or a lap has its own clock. Transfer its step
+        // distance instead of restarting the feet at the new clock's phase.
+        if p.phase != gait && p.run > 0 {
+            let step = lastStep.map { angleDifference(p.phase, $0) } ?? advance
+            lastStep = p.phase
+            gait = (pose.phase + limit(step, 0, 27 * dt)).truncatingRemainder(dividingBy: 2 * .pi)
+        } else {
+            lastStep = nil
+        }
+        p.phase = gait
+
         // Turn the eyes and neck before the body. Limit angular acceleration
         // during a reversal so the hindquarters can follow the shoulders.
         if roaming && !reset && !reduced && action == nil && antic == nil && route?.airborne != true && !anchor {
@@ -740,8 +768,15 @@ struct Motion {
             p.turn += lead
             p.gaze.x += 0.17 * lead
             p.bend += 0.36 * lead
-            let follow = 1 - exp(-dt * (p.run > 0.2 ? 16 : 10.7))
-            p.yaw = pose.yaw + step / follow
+            p.yaw = pose.yaw + step
+        } else if !reset && !reduced {
+            let error = angleDifference(p.yaw, pose.yaw)
+            let turning = state == .spinning || antic == .tail
+            let speed: Float = turning ? 13.7 : (p.run > 0.6 ? 10.2 : 7.6)
+            let acceleration: Float = turning ? 87 : 48
+            let desired = limit(error * 12, -speed, speed)
+            headingRate += limit(desired - headingRate, -acceleration * dt, acceleration * dt)
+            p.yaw = pose.yaw + headingRate * dt
         } else {
             headingRate = 0
         }
@@ -754,7 +789,9 @@ struct Motion {
             pose = p
         } else {
             let blend = 0.29 + 0.71 * ease(releaseAge / 0.81)
-            pose.approach(p, dt: dt * blend)
+            let yaw = pose.yaw + angleDifference(p.yaw, pose.yaw) * blend
+            pose.yaw = atan2(sin(yaw), cos(yaw))
+            pose.approach(p, dt: dt * blend, momentum: &momentum)
         }
         pose.amelia = amelia
         plantFeet(displacement, dt: dt)
@@ -763,7 +800,11 @@ struct Motion {
         pose.clearance = 0
         plantTurningFeet(V(displacement.x, 0, 0), dt: dt)
         pose.bowInMouth = !reduced && p.bowInMouth
-        if reset || reduced { dynamics = Dynamics() }
+        if reset || reduced {
+            dynamics = Dynamics()
+            momentum = KittenMomentum()
+            lastStep = nil
+        }
         if !reduced { dynamics.update(&pose, speed: groundSpeed, dt: dt) }
         let bite = antic?.biteWeight(elapsed) ?? 0
         if reset || reduced {
@@ -972,7 +1013,7 @@ struct Motion {
         let moving = p.run
         let phase = p.phase
         let breath = p.breath
-        p = Pose(t: t, yaw: -0.21, pitch: -0.177, pupil: 0.395, breath: breath, wag: 0.431)
+        p = Pose(t: t, yaw: -0.21, pitch: -0.177, pupil: 0.395, phase: phase, breath: breath, wag: 0.431)
         let beat = (a + 0.12 * sin(1.54 * a)).truncatingRemainder(dividingBy: 2.4)
         let swipe = window(beat, 1.08, 1.78, 0.28)
         p.tip = sin(t * 14.1) * window(beat, 0.56, 1.11, 0.158)
@@ -1051,7 +1092,6 @@ struct Motion {
             p.turn = 0.38 * x
             p.tilt = 0.13 * x
             p.yaw = 0.338 * x
-            p.phase = phase
             switch act {
             case .yarn:
                 x = ball
@@ -1198,7 +1238,10 @@ extension Pose {
         weight += lead * 0.12 * reach
     }
 
-    mutating func approach(_ v: Pose, dt: Float) {
+    mutating func approach(_ v: Pose, dt: Float, momentum: inout KittenMomentum) {
+        let torso = JointResponse(dt, 21)
+        let neck = JointResponse(dt, 34)
+        let paws = JointResponse(dt, 44)
         let k = 1 - exp(-dt * 16)
         let quick = 1 - exp(-dt * 38)
         let shift = 1 - exp(-dt * 10.7)
@@ -1209,26 +1252,28 @@ extension Pose {
         greeting = to(greeting, v.greeting, 1 - exp(-dt * 5))
         embrace = to(embrace, v.embrace, 1 - exp(-dt * 3.8))
         phase = v.phase
-        breath = v.breath
+        breath = to(breath, v.breath, look)
         spin = v.spin
-        yaw += limit(angleDifference(v.yaw, yaw) * (v.run > 0.2 ? k : shift), -dt * 13.7, dt * 13.7)
-        yaw = atan2(sin(yaw), cos(yaw))
-        roll += angleDifference(v.roll, roll) * k
+        roll = torso.follow(roll, roll + angleDifference(v.roll, roll), &momentum.roll, speed: 5.8)
         roll = atan2(sin(roll), cos(roll))
-        turn = to(turn, v.turn, look)
-        pitch = to(pitch, v.pitch, look)
-        tilt = to(tilt, v.tilt, k)
+        let head = neck.follow(V(turn, pitch, tilt), V(v.turn, v.pitch, v.tilt), &momentum.neck, speed: 8.4)
+        turn = head.x
+        pitch = head.y
+        tilt = head.z
         gaze = blend(gaze, v.gaze, quick)
         pupil = to(pupil, v.pupil, 1 - exp(-dt * 6.1))
         lid = to(lid, v.lid, quick)
         ear = to(ear, v.ear, k)
         flick = to(flick, v.flick, quick)
         wind = to(wind, v.wind, k)
-        jump = to(jump, v.jump, quick)
+        jump = momentum.landing.follow(jump, to(jump, v.jump, quick), dt: dt, gravity: 38)
         leapPitch = to(leapPitch, v.leapPitch, quick)
         airborne = v.airborne
         poise = to(poise, v.poise, 1 - exp(-dt * 6.3))
-        sit = to(sit, v.sit, sit > v.sit ? k : shift)
+        let support = torso.follow(V(sit, lie, boxing), V(v.sit, v.lie, v.boxing), &momentum.body, speed: 6.3)
+        sit = limit(support.x)
+        lie = limit(support.y)
+        boxing = limit(support.z)
         strideLength = to(strideLength, v.strideLength, quick)
         bend = to(bend, v.bend, k)
         balance = to(balance, v.balance, shift)
@@ -1239,12 +1284,10 @@ extension Pose {
         neckReach = to(neckReach, v.neckReach, k)
         weight = to(weight, v.weight, shift)
         flank = to(flank, v.flank, shift)
-        run = to(run, v.run, look)
+        run = limit(neck.follow(run, v.run, &momentum.run, speed: 6.4))
         duck = to(duck, v.duck, k)
-        lie = to(lie, v.lie, shift)
         curl = to(curl, v.curl, k)
         stretch = to(stretch, v.stretch, k)
-        boxing = to(boxing, v.boxing, k)
         wag = to(wag, v.wag, k)
         swirl = to(swirl, v.swirl, k)
         tailDrag = to(tailDrag, v.tailDrag, 1 - exp(-dt * 7))
@@ -1257,14 +1300,14 @@ extension Pose {
         toeWash = to(toeWash, v.toeWash, k)
         furWash = to(furWash, v.furWash, k)
         lick = to(lick, v.lick, quick)
-        left = blend(left, v.left, quick)
-        rightPaw = blend(rightPaw, v.rightPaw, quick)
+        left = paws.follow(left, v.left, &momentum.foreLeft, speed: 10.8)
+        rightPaw = paws.follow(rightPaw, v.rightPaw, &momentum.foreRight, speed: 10.8)
         crouchRear = to(crouchRear, v.crouchRear, k)
         arch = to(arch, v.arch, k)
         groom = to(groom, v.groom, k)
-        backL = blend(backL, v.backL, look)
-        backR = blend(backR, v.backR, look)
-        self.shift = blend(self.shift, v.shift, look)
+        backL = paws.follow(backL, v.backL, &momentum.hindLeft, speed: 10.8)
+        backR = paws.follow(backR, v.backR, &momentum.hindRight, speed: 10.8)
+        self.shift = neck.follow(self.shift, v.shift, &momentum.shift, speed: 4.3)
         wink = to(wink, v.wink, quick)
         trails += (v.trails - trails) * quick
         pile = to(pile, v.pile, quick)

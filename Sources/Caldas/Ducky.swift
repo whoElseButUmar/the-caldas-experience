@@ -85,7 +85,16 @@ struct Ducky {
     private var liningUp = false
     private var passOver = false
     private var walk = DuckWalk()
-    private var distance: CGFloat = 0
+    private var turnRate: Float = 0
+    private var neckRate = V.zero
+    private var pivotRate: Float = 0
+    private var wingRate: Float = 0
+    private var wagPhase: Float = 0
+    private var climbRate: CGFloat = 0
+
+    private var landing = Landing()
+    private var briskUntil: Double = 0
+    var brisk: Bool { (last ?? 0) < briskUntil }
 
     var chasing: Bool { trick.kittenGame && age >= 0 && age < duration - 0.6 }
     var playingWithFish: Bool { trick == .echo && age >= 0 && age < duration - 0.5 }
@@ -156,6 +165,13 @@ struct Ducky {
             area = frame
             scale = s
             walk = DuckWalk()
+            landing = Landing()
+            briskUntil = 0
+            turnRate = 0
+            neckRate = .zero
+            pivotRate = 0
+            wingRate = 0
+            climbRate = 0
             velocity = 0
             height = 0
             passOver = false
@@ -171,6 +187,13 @@ struct Ducky {
             pose = DuckPose()
             quacking = false
             walk = DuckWalk()
+            landing = Landing()
+            briskUntil = 0
+            turnRate = 0
+            neckRate = .zero
+            pivotRate = 0
+            wingRate = 0
+            climbRate = 0
             velocity = 0
             feet.y = ground
             height = 0
@@ -601,10 +624,22 @@ struct Ducky {
         if !passOver && abs(velocity) > 4 { heading = velocity > 0 ? 1 : -1 }
         let before = feet.x
         feet.x = min(right, max(left, before + velocity * dt * s))
-        let moved = abs(feet.x - before) / s
-        distance += moved
         let targetHeight = min(max(0, frame.height / s - 125), altitude * (passOver ? 1 : travel))
-        height += min(448 * dt, max(-308 * dt, (targetHeight - height) * (1 - exp(-dt * 8))))
+        // Accelerate into a flutter and flare before landing. The bill
+        // still needs to track the exact pickup path during pointer games.
+        let gap = targetHeight - height
+        let desiredClimb = min(448, max(-308, gap * 9))
+        let thrust = (gap > 0 ? 3400.0 : 2160.0) * dt
+        climbRate += min(thrust, max(-thrust, desiredClimb - climbRate))
+        if onErrand {
+            height += min(448 * dt, max(-308 * dt, gap * (1 - exp(-dt * 8))))
+            climbRate = 0
+        } else if abs(gap) <= abs(climbRate * dt) && gap * climbRate >= 0 {
+            height = targetHeight
+            climbRate = 0
+        } else {
+            height = min(max(0, frame.height / s - 125), max(0, height + climbRate * dt))
+        }
         feet.y = ground + height * s
         let flight = ease(Float(height / 28))
         let walking = ease(Float(abs(velocity) / 72))
@@ -633,12 +668,16 @@ struct Ducky {
             pose.propY = propY
             pose.peaDepth = peaDepth
         }
-        pose.spin += angleDifference(spin, pose.spin) * (1 - exp(-h * 18))
-        pose.spin = angleDifference(pose.spin, 0)
-        pose.yaw = blend(pose.yaw, facing, 8)
-        pose.glance = blend(pose.glance, glance * active, 10)
-        pose.pitch = blend(pose.pitch, pitch * active, 14)
-        pose.tilt = blend(pose.tilt, tilt * active)
+        let body = JointResponse(h, 16)
+        let offset = angleDifference(spin, pose.spin)
+        let pivot = body.follow(pose.spin, pose.spin + offset, &pivotRate, speed: 7)
+        pose.spin = angleDifference(pivot, 0)
+        pose.yaw = body.follow(pose.yaw, facing, &turnRate, speed: 7.5)
+        let neck = JointResponse(h, 26).follow(
+            V(pose.glance, pose.pitch, pose.tilt), V(glance, pitch, tilt) * active, &neckRate, speed: 9)
+        pose.glance = neck.x
+        pose.pitch = neck.y
+        pose.tilt = neck.z
         pose.blink = max(window(blinkIn, -0.18, 0, 0.08), eyes * active, pose.blink - 10 * h)
         let targetBill = limit(bill * active)
         pose.bill = blend(pose.bill, targetBill, targetBill > pose.bill ? 35 : 25)
@@ -646,16 +685,22 @@ struct Ducky {
         pose.swallow = blend(pose.swallow, swallow * active, 17)
         let silent = trick == .preen || trick == .pea || trick == .nibble || trick == .yawn || trick == .peck
         quacking = !onErrand && !silent && targetBill > (quacking ? 0.14 : 0.32)
-        pose.step = Float(distance.truncatingRemainder(dividingBy: 48) * .pi / 24)
         pose.stride = blend(pose.stride, walking * (1 - flight))
-        pose.flap = max(blend(pose.flap, flap * active, 21), flight * (0.71 + 0.29 * sin(25 * pose.time)))
+        let stroke = max(flap * active, flight * (0.71 + 0.29 * sin(25 * pose.time)))
+        pose.flap = JointResponse(h, 39).follow(pose.flap, stroke, &wingRate, speed: 14)
         pose.crouch = blend(pose.crouch, crouch * active * (1 - flight), 23)
-        pose.jump = max(0, pose.jump - 190 * h, jump)
+        pose.jump = landing.follow(pose.jump, jump, dt: h, gravity: 1150)
         pose.carry = blend(pose.carry, blade ? active : 0, 18)
-        let wag = sin(pose.time * (trick == .dance ? 16 : 6)) * (0.34 + walking * 0.65)
+        wagPhase += h * (6 + (trick == .dance ? 10 * active : 0))
+        wagPhase.formTruncatingRemainder(dividingBy: 2 * .pi)
+        let wag = sin(wagPhase) * (0.34 + walking * 0.65)
         pose.wag = blend(pose.wag, wag, 21)
         pose.lean = blend(pose.lean, lean * active + walking * 0.34)
-        walk.advance(&pose, dx: Float((feet.x - before) / s), dt: h, lift: max(flight, ease(jump / 9)))
+        walk.advance(&pose, dx: Float((feet.x - before) / s), dt: h, lift: max(flight, ease(pose.jump / 9)))
+        if abs(velocity) > 48 || abs(climbRate) > 35 || abs(turnRate) + abs(pivotRate) > 0.9
+            || pose.jump > 0.1 || abs(wingRate) > 1.2 || quacking {
+            briskUntil = now + 0.24
+        }
         pose.tuft = blend(pose.tuft, -pose.tilt * 6 + sin(pose.step - 0.43) * pose.stride, 10)
     }
 
@@ -706,7 +751,8 @@ private struct DuckWalk {
     private var settle: Float = 0
 
     mutating func advance(_ pose: inout DuckPose, dx: Float, dt: Float, lift: Float) {
-        let sn = sin(pose.yaw), cs = cos(pose.yaw)
+        let heading = pose.yaw + pose.spin
+        let sn = sin(heading), cs = cos(heading)
         func home(_ side: Float) -> SIMD2<Float> {
             SIMD2(10.9 * side * cs - 3 * sn, -10.9 * side * sn - 3 * cs)
         }
@@ -760,6 +806,8 @@ private struct DuckWalk {
         let l = local(left, side: -1), r = local(right, side: 1)
         (pose.leftZ, pose.leftY, pose.leftToe, pose.leftX) = (l.x, l.y, l.z, l.w)
         (pose.rightZ, pose.rightY, pose.rightToe, pose.rightX) = (r.x, r.y, r.z, r.w)
+        // Sway and tuft follow the foot that actually took the step.
+        pose.step = (swing > 0 ? 0 : .pi) + (duration > 0 ? .pi * age / duration : 0)
         let weight = -swing * arc * (1 - lift)
         let response = 1 - exp(-dt * 24)
         pose.shift += (weight * (3.4 - fast) - pose.shift) * response

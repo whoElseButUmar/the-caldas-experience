@@ -63,6 +63,11 @@ struct Finnegan {
     private var angular: Float = 0
     private var coastClock: Float = 0
     private var breathing: Float = 0
+    private var tempo: Float = 1
+    private var pitchRate: Float = 0
+    private var gapeRate: Float = 0
+    private var briskUntil: Double = 0
+    var brisk: Bool { (last ?? 0) < briskUntil }
     private var peckAge: Float = 0
     private var airIn: Float = 32
     private var surfaceAge: Float = 0
@@ -107,6 +112,9 @@ struct Finnegan {
             position = cat == nil ? inside(bounds * XY(0.68, 0.55)) : inside(feet + XY(222 * side, 161))
             velocity = .zero
             angular = 0
+            tempo = 1
+            pitchRate = 0
+            gapeRate = 0
             heading = side > 0 ? 0 : -.pi
             pose = FinPose(yaw: heading)
             previousPointer = cursor
@@ -394,18 +402,25 @@ struct Finnegan {
         let peck = window(peckAge, 0.08, 0.67, 0.17) + window(peckAge, 1.02, 1.48, 0.16)
         if activity == .forage { pitch = -0.17 + 0.23 * peck }
         if still { pitch = -0.34 }
-        pose.pitch += (limit(pitch + 0.034 * sin(t * 1.8), -0.83, 0.065) - pose.pitch) * glide
-        let rate: Float = still ? 0.35 : 1
-        let beat = 1.86 * rate + 14.3 * pose.effort
+        let aim = limit(pitch + 0.034 * sin(t * 1.8), -0.83, 0.065)
+        pose.pitch = JointResponse(dt, 13).follow(pose.pitch, aim, &pitchRate, speed: 3.4)
+        // Keep the fin beats and gill cycle moving as he drifts to rest.
+        let rest = resting ? ease((32 - distance) / 19) * (1 - ease(speedNow / 54)) : 0
+        tempo += (1 - 0.65 * rest - tempo) * (1 - exp(-dt * (resting ? 4 : 9)))
+        let beat = 1.86 * tempo + 14.3 * pose.effort
         pose.phase = (pose.phase + dt * beat).truncatingRemainder(dividingBy: 2 * .pi)
         // Preserve independent cycles through a rest, a turn and a burst.
-        let paddleRate = rate * (17.8 + 2.6 * cos(1.3 * t) + 7 * pose.brake + abs(angular))
+        let paddleRate = tempo * (17.8 + 2.6 * cos(1.3 * t) + 7 * pose.brake + abs(angular))
         pose.paddle = (pose.paddle + dt * paddleRate).truncatingRemainder(dividingBy: 2 * .pi)
-        pose.time = (pose.time + dt * rate).truncatingRemainder(dividingBy: 20 * .pi)
-        breathing = (breathing + dt * (still ? 2.74 : 4.2 + pose.effort * 3.1)).truncatingRemainder(
+        pose.time = (pose.time + dt * tempo).truncatingRemainder(dividingBy: 20 * .pi)
+        breathing = (breathing + dt * (1.96 + 2.24 * tempo + pose.effort * 3.1)).truncatingRemainder(
             dividingBy: 2 * .pi)
         pose.breath = 0.50 + 0.48 * sin(breathing)
-        pose.gulp = window(surfaceAge, 0.29, 0.91, 0.22) + 0.51 * peck
+        let gape = window(surfaceAge, 0.29, 0.91, 0.22) + 0.51 * peck
+        pose.gulp = limit(JointResponse(dt, 33).follow(pose.gulp, gape, &gapeRate, speed: 8))
+        if !reduced && (length(velocity) > 75 || abs(angular) > 0.85 || pose.effort > 0.53) {
+            briskUntil = now + 0.24
+        }
         let relative = position - feet
         guard cat != nil, length(relative) < 270 && !nap else { return nil }
         let focus = position + pose.snout

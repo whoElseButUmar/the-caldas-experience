@@ -309,7 +309,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clock?.invalidate()
         let timer = Timer(
             timeInterval: 1 / hz, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        timer.tolerance = 0.08 / hz
+        timer.tolerance = (hz >= 60 ? 0.025 : 0.08) / hz
         RunLoop.main.add(timer, forMode: .common)
         clock = timer
     }
@@ -496,7 +496,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let her = company.herMotion
             let following = sheFollows && (her.idle < 0.64 || her.pose.run > 0.01)
             activeAmelia =
-                path?.active == true || following || her.action != nil || her.antic != nil
+                path?.active == true || her.brisk || following || her.action != nil || her.antic != nil
                 || chooseHer && (!sheFollows || hold || down)
             if chooseHer { sounds.respond(company.herMotion.state, action: nil, time: now) }
         }
@@ -511,14 +511,15 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let fast =
             !napping
             && (activeAmelia || plans.shared != nil && plans.shared?.waitingAlone == false || route?.active == true
-                || desktop.cleaning || motion.idle < 0.64 || motion.pose.run > 0.01
+                || desktop.cleaning || motion.brisk || motion.idle < 0.64 || motion.pose.run > 0.01
                 || motion.action != nil
                 || motion.antic != nil || motion.state == .stretching
                 || motion.state == .yawning || motion.state == .washing || motion.state == .pouncing)
         let asleepAlone = plans.shared?.arriving == true && plans.shared?.waitingAlone == true
         let activeRate: CGFloat =
             (fast || game != nil) && (!asleepAlone || activeAmelia) ? (conserve ? 30 : 60) : (conserve && !showFish ? 15 : 30)
-        setRate(activeRate)
+        let quickCompanion = showDuck && duck.brisk || showFish && fish.brisk
+        setRate(!conserve && !reduced && quickCompanion ? 60 : activeRate)
         swim(now: now, screen: screen, pointer: pt, scale: s, conserve: conserve)
         var origin = motion.feet
         var partner: CompanionDraw?
@@ -575,7 +576,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func drawDuck(now: Double, scale s: CGFloat, conserve: Bool, screen: NSScreen) {
         guard let panel = duckPanel, let view = panel.contentView as? GridView<DuckPose> else { return }
-        let fps: Double = duck.quiet ? 8 : (conserve ? 24 : 30)
+        let fps: Double = duck.quiet ? 8 : (conserve ? 24 : duck.brisk ? 60 : 30)
         guard lastDuck == 0 || (!reduced && now - lastDuck >= 0.84 / fps) else { return }
         let size = DuckPose.size
         let density = screen.backingScaleFactor
@@ -591,9 +592,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func swim(now: Double, screen: NSScreen, pointer pt: CGPoint, scale s: CGFloat, conserve: Bool) {
         if !showCat {
-            let duckRate: CGFloat = !showDuck ? 0 : (duck.quiet ? 8 : 30)
-            let fishRate: CGFloat = !showFish ? 0 : (fish.settled ? 15 : 30)
-            setRate(reduced ? 2 : min(conserve ? 24 : 30, max(8, duckRate, fishRate)))
+            let duckRate: CGFloat = !showDuck ? 0 : (duck.quiet ? 8 : duck.brisk ? 60 : 30)
+            let fishRate: CGFloat = !showFish ? 0 : (fish.settled ? 15 : fish.brisk ? 60 : 30)
+            setRate(reduced ? 2 : min(conserve ? 24 : 60, max(8, duckRate, fishRate)))
         }
         if showFish, let fishPanel, let fishView {
             let oldCenter = fish.center
@@ -603,7 +604,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 duck: showDuck && duck.swimmingAfterFish ? CGPoint(x: duck.feet.x, y: duck.feet.y + 52 * s) : nil,
                 friend: showDuck && duck.playingWithFish ? duck.feet : nil,
                 reduced: reduced)
-            let fps: Double = fish.settled ? 15 : (conserve ? 24 : 30)
+            let fps: Double = fish.settled ? 15 : (conserve ? 24 : fish.brisk ? 60 : 30)
             if ameliaPanel != nil {
                 let f = company.herMotion.feet
                 let delta = SIMD2<Float>(Float((fish.center.x - f.x) / s), Float((fish.center.y - f.y) / s))

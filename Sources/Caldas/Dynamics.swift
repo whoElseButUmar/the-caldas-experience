@@ -133,3 +133,55 @@ struct Dynamics {
         p.tailJoints = chain
     }
 }
+
+// Carry the joint's velocity across changes of intent. A distant goal moves
+// the spring's anchor only as far as the joint can comfortably reach.
+struct JointResponse {
+    private let dt: Float
+    private let frequency: Float
+    private let decay: Float
+
+    init(_ dt: Float, _ frequency: Float) {
+        self.dt = dt
+        self.frequency = frequency
+        decay = exp(-frequency * dt)
+    }
+
+    func follow(_ current: Float, _ target: Float, _ velocity: inout Float, speed: Float) -> Float {
+        let reach = 2 * speed / frequency
+        let gap = limit(target - current, -reach, reach)
+        let slope = velocity - frequency * gap
+        velocity = (velocity - frequency * dt * slope) * decay
+        return current + gap * (1 - decay) + slope * (dt * decay)
+    }
+
+    func follow(_ current: V, _ target: V, _ velocity: inout V, speed: Float) -> V {
+        let delta = target - current
+        let reach = 2 * speed / frequency
+        let gap = delta * min(1, reach / max(length(delta), 0.00001))
+        let slope = velocity - frequency * gap
+        velocity = (velocity - frequency * dt * slope) * decay
+        return current + gap * (1 - decay) + slope * (dt * decay)
+    }
+}
+
+// A new action can clear its jump target in midair. Limit the descent to
+// what gravity could have added since the previous frame.
+struct Landing {
+    private var descent: Float = 0
+
+    mutating func follow(_ current: Float, _ target: Float, dt: Float, gravity: Float) -> Float {
+        guard dt > 0 else { return current }
+        let next = max(0, target, current - (descent + gravity * dt) * dt)
+        descent = next > 0 ? max(0, (current - next) / dt) : 0
+        return next
+    }
+}
+
+struct KittenMomentum {
+    var landing = Landing()
+    var neck = V.zero, body = V.zero, shift = V.zero
+    var foreLeft = V.zero, foreRight = V.zero
+    var hindLeft = V.zero, hindRight = V.zero
+    var roll: Float = 0, run: Float = 0
+}

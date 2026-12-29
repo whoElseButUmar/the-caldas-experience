@@ -234,11 +234,15 @@ private final class Live {
         input[13] = Double(ledges.count)
         input[14] = plans.shared?.behind == true ? 1 : 0
         let still = !duet && !down && !hold
-        let resting = still && cal.idle > 0.5 && cal.antic == nil && cal.action == nil ? 16 : 0
+        let resting = still && !cal.brisk && cal.idle > 0.5 && cal.antic == nil && cal.action == nil ? 16 : 0
         let other = pair.herMotion
-        let restingHer = still && other.idle > 0.5 && other.antic == nil && other.action == nil ? 32 : 0
-        input[15] = Double(resting | restingHer | (cal.state == .asleep ? 1 : 0) | (pair.herMotion.state == .asleep ? 2 : 0)
-                          | (bird.quiet ? 4 : 0) | (fish.settled ? 8 : 0))
+        let restingHer = still && !other.brisk && other.idle > 0.5 && other.antic == nil && other.action == nil ? 32 : 0
+        // Low bits mark sleepers. The next four mark awake pets at half rate.
+        let restingBird = bird.brisk ? 0 : 64
+        let drifting = fish.brisk ? 0 : 128
+        let asleep = (cal.state == .asleep ? 1 : 0) | (other.state == .asleep ? 2 : 0)
+        let quiet = (bird.quiet ? 4 : 0) | (fish.settled ? 8 : 0)
+        input[15] = Double(resting | restingHer | restingBird | drifting | asleep | quiet)
     }
 }
 
