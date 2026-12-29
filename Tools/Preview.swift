@@ -741,27 +741,55 @@ extension Preview {
         let width = 1280, height = 720
         let bg = Studio.backdrop(width, height, portrait: true)
         let movie = try Movie(url, width, height, 30)
-        let frame = CGRect(x: 0, y: 0, width: 500, height: 280)
-        let pointer = CGPoint(x: 180, y: 100)
-        let edge = WindowBite(id: 1, point: CGPoint(x: 264, y: 123), inward: 1)
+        let frame = CGRect(x: 0, y: 0, width: 832, height: 450)
+        let pointer = CGPoint(x: 480, y: 237)
+        let edge = WindowBite(id: 1, point: CGPoint(x: 471, y: 239), inward: 1)
+        let box = CGRect(x: 471, y: 97, width: 300, height: 242)
+        let sample = raster(600, 484) { c in
+            c.scaleBy(x: 2, y: 2)
+            let window = CGPath(roundedRect: CGRect(x: 0, y: 0, width: 300, height: 242),
+                                cornerWidth: 10, cornerHeight: 10, transform: nil)
+            c.paint(window, color(0xfffbf2))
+            for (i, ink) in [0xf36053, 0xffbf45, 0x63c850].enumerated() {
+                c.paint(oval(CGFloat(14 + i * 12), 228, 8, 8), color(ink))
+            }
+            for (i, ink) in [0x5c71bb, 0xd77056, 0x379e8a, 0x9b71aa].enumerated() {
+                let y = CGFloat(30 + i * 49)
+                c.paint(oval(34, y, 31, 31), color(ink))
+                for (line, width) in [146, 212].enumerated() {
+                    c.setFillColor(color(line == 0 ? 0xddd6d4 : 0xab999b))
+                    c.fill(CGRect(x: 64, y: y + CGFloat(line * 10 - 6), width: CGFloat(width), height: 5))
+                }
+            }
+        }
+        let patch = edge.crop(1)
+        let piece = sample.cropping(to: CGRect(x: 0, y: 2 * (box.maxY - patch.maxY),
+                                              width: patch.width * 2, height: patch.height * 2))!
         var index = 0
         for scene in 0..<3 {
             var bird = Ducky()
             var path = Errand(now: 0, frame: frame, scale: 1, pointer: pointer,
                               bite: scene == 1 ? edge : nil)
-            var location = pointer
             var sneeze = CGPoint.zero
+            var caught: CGPoint?
             if scene == 2 { bird.request(.sneeze) }
-            for i in 0..<[119, 156, 83][scene] {
+            for i in 0..<[273, 443, 83][scene] {
                 try autoreleasepool {
                     let t = Double(i) / 30
-                    let flight = scene == 2 ? nil : path.steer(now: t, duck: bird)
-                    bird.step(now: t, frame: frame, scale: 1, pointer: location,
+                    let flight = scene == 2 || caught != nil ? nil : path.steer(now: t, duck: bird)
+                    bird.step(now: t, frame: frame, scale: 1, pointer: pointer,
                               touched: false, caldas: nil, amelia: nil, fish: nil, canChase: false,
                               reduced: false, errand: flight)
                     let age = t - (path.contact ?? 100)
                     let grip = path.bill(bird.feet)
-                    if scene == 0 && age >= 0 && age < 1.5 { location = grip }
+                    var cargo: CGPoint?
+                    if scene == 1 && age >= 0 {
+                        let p = edge.carry(bill: grip, feet: bird.feet, frame: frame, scale: 1, age: age)
+                        if age >= 10 && caught == nil { caught = p }
+                        if let caught {
+                            cargo = edge.returning(from: caught, scale: 1, elapsed: age - 10)
+                        } else { cargo = p }
+                    }
                     if scene == 2 && i == 34 {
                         sneeze = CGPoint(x: bird.feet.x + CGFloat(sin(bird.pose.yaw + bird.pose.glance))*36,
                                          y: bird.feet.y + 25)
@@ -769,37 +797,32 @@ extension Preview {
                     let shot = raster(width, height) { c in
                         c.interpolationQuality = .high
                         c.draw(bg, in: CGRect(x: 0, y: 0, width: width, height: height))
-                        c.translateBy(x: scene == 2 ? 416 : 48, y: scene == 2 ? 224 : 82)
-                        c.scaleBy(x: 2.98, y: 2.98)
+                        c.translateBy(x: 16, y: 22)
+                        c.scaleBy(x: 1.5, y: 1.5)
                         func draw(_ art: PrankArt, _ p: CGPoint, _ time: Double) {
                             c.saveGState()
                             c.translateBy(x: p.x, y: p.y)
-                            art.draw(c, age: time, direction: 1)
+                            if art == .bite || art == .chip {
+                                PrankArt.windowPiece(c, image: piece, side: 1, carried: art == .chip)
+                            } else { art.draw(c, age: time, direction: 1) }
                             c.restoreGState()
                         }
                         if scene == 1 {
-                            let box = CGRect(x: edge.point.x, y: 18, width: 210, height: 186)
-                            let window = CGPath(roundedRect: box, cornerWidth: 9, cornerHeight: 9, transform: nil)
-                            c.saveGState()
-                            c.setShadow(offset: CGSize(width: 0, height: -4), blur: 17, color: color(0x18101c, 0.48))
-                            c.paint(window, color(0xfffbf2))
-                            c.restoreGState()
-                            for (j, ink) in [0xf36053, 0xffbf45, 0x63c850].enumerated() {
-                                c.paint(oval(box.minX + CGFloat(14 + j*11), 191, 7, 7), color(ink))
-                            }
-                            for j in 0..<7 {
-                                c.setFillColor(color(0xe0dcd8))
-                                c.fill(CGRect(x: box.minX + 15, y: CGFloat(44 + j*19), width: 160, height: 0.7))
-                            }
-                            if age >= 0 && age < 3 { draw(.bite, edge.point, age) }
+                            c.draw(sample, in: box)
+                            if cargo != nil { draw(.bite, edge.point, 0) }
                         }
-                        let img = duck.snapshot(bird.pose, width: 770, height: 680)
+                        let img = duck.snapshot(bird.pose, width: 462, height: 408)
                         c.draw(img, in: CGRect(x: bird.feet.x - 77, y: bird.feet.y - 14, width: 154, height: 136))
-                        if scene == 0 { draw(.pointer, location, 0) }
-                        if scene == 1 && age >= 0 && age < 0.65 { draw(.chip, grip, age) }
+                        if scene == 0 { draw(.pointer, age < 0 ? pointer : grip, 0) }
+                        if let cargo { draw(.chip, CGPoint(x: cargo.x - 56, y: cargo.y), 0) }
+                        if scene == 1 && age > 9.48 {
+                            let target = caught ?? cargo ?? pointer
+                            let u = CGFloat(ease(Float((age - 9.48) / 0.52)))
+                            draw(.pointer, CGPoint(x: 90 + (target.x - 90) * u, y: 20 + (target.y - 20) * u), 0)
+                        }
                         if scene == 2 && i >= 34 && t < 2.4 { draw(.sneeze, sneeze, t - 1.11) }
                     }
-                    if index == 56 {
+                    if scene == 1 && i == 115 {
                         try save(shot, url.deletingPathExtension().appendingPathExtension("png"))
                     }
                     try movie.append(shot, index: index)

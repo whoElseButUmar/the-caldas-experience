@@ -74,46 +74,9 @@ enum PrankArt {
             c.setAlpha(fade(0.65, 0.45))
             c.rotate(by: d * -0.29 * sin(12 * t) * fade(0, 0.8))
             cursor(c)
-        case .chip:
-            c.setAlpha(fade(0.52, 0.13))
-            let r = 9 * fade(0.38, 0.28)
-            c.rotate(by: d * 0.6)
-            if r > 0 {
-                c.scaleBy(x: d * r / 13, y: r / 13)
-                let chip = curve([0, 12, 5, 12, 7, 9, 6, 6, 13, 5, 14, -2, 9, -5, 10, -10, 5, -12, 0, -12])
-                c.line(chip, color(0x574551, 0.6), 1.5)
-                c.gradient(chip, color(0xffffff), color(0xc3b9b3))
-            }
-        case .bite:
-            // Positive x points into the window, whichever edge was bitten.
-            c.scaleBy(x: d, y: 1)
-            let edge = curve(
-                [
-                    0, 28, 9, 28, 13, 22, 12, 16, 21, 17, 27, 9, 23, 2,
-                    31, -3, 25, -15, 16, -14, 16, -22, 8, -28, 0, -27,
-                ], close: false)
-            c.saveGState()
-            let heal = fade(2.4, 0.58)
-            if heal > 0 {
-                c.scaleBy(x: heal, y: sqrt(heal))
-                c.line(edge, color(0x221728, 0.36), 5)
-                c.line(edge, color(0xfff8eb), 3)
-                c.gradient(edge, color(0x201b2a), color(0x665968))
-                c.translateBy(x: -1, y: -1)
-                c.line(edge, color(0x1e1726, 0.74), 1.8)
-            }
-            c.restoreGState()
-            if t > 1.1 { return }
-            c.setAlpha(fade(0.58, 0.47))
-            for i in 0..<13 {
-                let u = CGFloat(i)
-                let x = 10 + t * (sin(u * 8) * 64 - 14)
-                let y = cos(u * 11) * 17 + (43 + 62 * sin(u * 3.7)) * t - 137 * t * t
-                let r = 1.1 + CGFloat(i % 4) * 0.65
-                let fleck = oval(x, y, r * 2.2, r * 1.25, u + 11 * t)
-                c.line(fleck, color(0x3f2f35, 0.5), 1)
-                c.gradient(fleck, color(0xfffdf8), color(0xbda69d))
-            }
+        case .chip, .bite:
+            // Both require the same captured image. Never draw a substitute.
+            return
         case .sneeze:
             c.setAlpha(fade(0.74, 0.52))
             for i in 0..<7 {

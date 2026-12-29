@@ -83,7 +83,9 @@ struct Desktop {
         if (std::abs(edge.x-(left ? visible.left:visible.right))>1 || y<visible.top ||
             y+height>visible.bottom || x<visible.left || x+width>visible.right) return false;
         RECT patch{x,y,x+width,y+height};
+        int remaining=512;
         for (HWND other=GetWindow(window,GW_HWNDPREV); other; other=GetWindow(other,GW_HWNDPREV)) {
+            if (!remaining--) return false;
             DWORD pid=0,cloaked=0;
             GetWindowThreadProcessId(other,&pid);
             RECT r{},overlap{};

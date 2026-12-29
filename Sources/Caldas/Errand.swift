@@ -10,6 +10,25 @@ struct WindowBite {
                width: 112 * scale, height: 144 * scale)
     }
 
+    func carry(bill: CGPoint, feet: CGPoint, frame: CGRect, scale s: CGFloat, age: Double) -> CGPoint {
+        let original = crop(s)
+        let k = CGFloat(ease(Float(age / 0.36)))
+        let x = bill.x + (bill.x - feet.x) * 1.19
+        // Swing the piece under the bill instead of across Ducky’s eyes when he turns.
+        let turn = max(0, 1 - abs(bill.x - feet.x) / (46 * s))
+        let dest = min(frame.maxX - 56 * s, max(frame.minX + 56 * s, x))
+        let y = min(frame.maxY - 72 * s, max(frame.minY + 72 * s, bill.y - (16 + 64 * turn) * s))
+        return CGPoint(x: original.midX + k * (dest - original.midX), y: original.midY + k * (y - original.midY))
+    }
+
+    func returning(from p: CGPoint, scale s: CGFloat, elapsed: Double) -> CGPoint? {
+        let u = elapsed / 0.56
+        guard u < 1 else { return nil }
+        let k = CGFloat(u * u * (3 - 2 * u))
+        let home = crop(s)
+        return CGPoint(x: p.x + k * (home.midX - p.x), y: p.y + k * (home.midY - p.y))
+    }
+
     static func find(_ windows: [Ledges.Window], in frame: CGRect, scale s: CGFloat, from feet: CGPoint) -> Self? {
         for (i, w) in windows.enumerated() {
             let r = w.rect.intersection(frame)

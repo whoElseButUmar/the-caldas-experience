@@ -52,7 +52,55 @@ struct WindowsChecks {
         print("Caught Ducky and Finnegan across the desktop at 15, 30 and 60 Hz.")
     }
 
+    static func virtualPointer() {
+        for kind in [Prank.heist, .finnegan] {
+            for stop in 0...3 {
+                let game = Mischief()
+                var duck = Ducky(), fish = Finnegan(), a = Wander(), b = Wander()
+                let him = Motion(), her = Motion(amelia: true)
+                let screen = CGRect(x: 0, y: 0, width: 1220, height: 740)
+                var p = CGPoint(x: 535, y: 362)
+                var first: Double?
+                var returned = false
+                game.settings(auto: false, carry: true)
+                game.request(kind, now: 0)
+                for tick in 0...1200 {
+                    let now = Double(tick) / 30
+                    let interrupt = first.map { now - $0 >= 8 } ?? false
+                    if interrupt && stop == 0 { p.x += 8 }
+                    Mischief.inputBusy = interrupt && stop == 1
+                    Mischief.recentInput = interrupt && stop == 2
+                    game.warp = nil
+                    game.pointer = p
+                    let route = game.step(now: now, frame: screen, scale: 1, top: 740, pointer: p,
+                        paused: false, free: true, showDuck: true, showCats: false, showHer: false,
+                        showFish: true, duck: &duck, fish: &fish, wander: &a, partner: &b)
+                    duck.step(now: now, frame: screen, scale: 1, pointer: p, touched: false, caldas: nil,
+                              amelia: nil, fish: nil, canChase: false, reduced: false, errand: route)
+                    _ = fish.step(now: now, frame: screen, scale: 1, pointer: p, cat: nil, reduced: false)
+                    game.render(now: now, top: 740, duck: duck, fish: fish, his: him, hers: her)
+                    if let next = game.warp {
+                        precondition(hypot(next.x - p.x, next.y - p.y) <= 18 && screen.contains(next))
+                        if first == nil { first = now }
+                        p = next
+                    }
+                    if let first, (interrupt && stop != 3 || now - first > 20.1 || stop == 3 && now - first >= 19.9 && route == nil && fish.pointerRun == nil) {
+                        precondition(game.warp == nil && route == nil && fish.pointerRun == nil)
+                        returned = true
+                        break
+                    }
+                    if first != nil { precondition(route != nil || fish.pointerRun != nil) }
+                }
+                Mischief.inputBusy = false
+                Mischief.recentInput = false
+                precondition(returned, "Failed virtual pointer carry for \(kind)")
+            }
+        }
+        print("Verified pointer movement, click, keyboard and timeout releases with a virtual cursor.")
+    }
+
     static func main() {
+        virtualPointer()
         chases()
         var time = 0.0
         var frame = [Double](repeating: 0, count: 336)

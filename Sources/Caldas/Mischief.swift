@@ -261,7 +261,7 @@ final class Mischief: NSObject {
             return
         }
         if let existing = scene.errand?.bite {
-            if existing.id != edge.id || existing.point != edge.point { cancel() }
+            if existing.id != edge.id || existing.point != edge.point || existing.inward != edge.inward { cancel() }
         } else {
             scene.errand = Errand(now: now, frame: frame, scale: scene.scale, pointer: .zero, bite: edge)
             scene.anchor = feet
@@ -277,7 +277,7 @@ final class Mischief: NSObject {
                     return
                 }
                 if let existing = scene.errand?.bite {
-                    if existing.id != edge.id || existing.point != edge.point { self.cancel() }
+                    if existing.id != edge.id || existing.point != edge.point || existing.inward != edge.inward { self.cancel() }
                 } else {
                     scene.errand = Errand(now: now, frame: frame, scale: scene.scale, pointer: .zero, bite: edge)
                     scene.anchor = feet
@@ -546,20 +546,15 @@ final class Mischief: NSObject {
             #endif
             run.taken = now
         }
-        let original = edge.crop(s)
-        let home = CGPoint(x: original.midX, y: original.midY)
         let center: CGPoint
         if let start = run.returning, let from = run.cargo {
-            let u = (now - start) / 0.56
-            if u >= 1 { cancel(); return }
-            let k = CGFloat(u * u * (3 - 2 * u))
-            center = CGPoint(x: from.x + k * (home.x - from.x), y: from.y + k * (home.y - from.y))
+            guard let p = edge.returning(from: from, scale: s, elapsed: now - start) else {
+                cancel()
+                return
+            }
+            center = p
         } else {
-            let k = CGFloat(ease(Float((now - (run.taken ?? now)) / 0.36)))
-            let x = bill.x + (bill.x - feet.x) * 1.19
-            let dest = min(run.frame.maxX - 56 * s, max(run.frame.minX + 56 * s, x))
-            let y = min(run.frame.maxY - 72 * s, max(run.frame.minY + 72 * s, bill.y - 16 * s))
-            center = CGPoint(x: home.x + k * (dest - home.x), y: home.y + k * (y - home.y))
+            center = edge.carry(bill: bill, feet: feet, frame: run.frame, scale: s, age: now - (run.taken ?? now))
             run.cargo = center
         }
         show(.bite, at: edge.point, age: 0, side: edge.inward)
