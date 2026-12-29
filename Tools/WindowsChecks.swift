@@ -9,7 +9,7 @@ struct WindowsChecks {
         var uniforms = [Float](repeating: 0, count: 1024)
         var label = [UInt8](repeating: 0, count: 512)
         var frames = 0, shared = 0
-        let counts: [Int32] = [11, 11, 32, 32, 39, 30, 14, 8, 4, 4, 2]
+        let counts: [Int32] = [11, 11, 32, 32, 39, 30, 22, 8, 4, 4, 2]
         for (group, count) in counts.enumerated() {
             let id = Int32(group)
             precondition(petCall(4, id, -1, nil) == count)

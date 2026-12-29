@@ -10,7 +10,11 @@ import QuartzCore
 private let bettaSource = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Frame { float time,phase,effort,yaw,pitch,bank,spread,breath,paddle,brake,trail,gulp; };
+    struct Frame {
+        float time,phase,effort,yaw,pitch,bank,spread,breath,paddle,brake,trail,gulp;
+        float flex,gaze,sweep,flutter;
+        float4 bubbleA,bubbleB,bubbleC,pellet;
+    };
     struct Sample {
         float4 clip [[position]];
         float3 world;
@@ -44,6 +48,12 @@ private let bettaSource = """
     vertex Sample swim(uint vertexNumber [[vertex_id]],constant Frame &f [[buffer(0)]]) {
         uint id=vertexNumber>>20;
         float u=float(vertexNumber & 1023)/960., v=float((vertexNumber>>10)&1023)/960.;
+        if(id>=12) {
+            float4 bead=id==12 ? f.bubbleA : id==13 ? f.bubbleB : id==14 ? f.bubbleC : f.pellet;
+            float2 q=float2(u,v)*2.-1.;
+            float2 pos=bead.xy+q*bead.z;
+            return {float4(pos.x/79.,pos.y/63.8,.03,1.),float3(pos,0.),float3(q,0.),float2(u,v),bead.w,id};
+        }
         float t=f.time, wave=f.phase;
         float3 p;
         float side=(id%2==0) ? 1. : -1.;
@@ -110,29 +120,49 @@ private let bettaSource = """
             float z=(id==2 ? 8.:id==3 ? -7.:id>=4 ? 26.*side:0.);
             p=float3(q,z+u*(ripple*11.+13.*sin(v*4.+current-3.*u)));
         } else if(id<=7) {
-            float phase=f.paddle+side*(.97+f.bank);
+            float phase=f.paddle+side*(.97+f.bank+.52*f.flex);
+            // The inner fin brakes while its partner rows into a turn.
             float stroke=sin(phase);
             float spread=.84+.15*cos(phase)+f.brake*.29;
             float a=.53+1.19*(v-.39)*spread+stroke*.47-.26*f.brake;
             float r=u*(37.+38.*sin(v*3.14159)+1.1*sin(71.*v));
-            float reach=.34+.28*cos(phase)+.18*f.brake;
+            float reach=.34+.28*cos(phase)+.18*f.brake+.13*f.sweep-.1*side*f.flex;
             p=float3(431,-90,side*41.)+r*float3(cos(a)*(.92-.29*stroke),sin(a),side*reach);
             p.z+=u*2.*sin(57.*v+u*3.-phase);
         } else if(id<=9) {
-            p=float3(365,-101,side*30.9)+sphere(u,v)*float3(15.3,15.3,8.8);
+            p=float3(365,-101,side*31.8)+sphere(u,v)*float3(16.,15.8,12.8);
         } else {
             float gape=1.92+1.12*f.breath+4.7*f.gulp;
-            p=sphere(u,v)*float3(12.1,3.2,10.);
-            p.y+=.27*p.x+side*gape;
+            p=sphere(u,v)*float3(14.3,3.7,12.5);
+            p.y+=.21*p.x+side*gape+.023*p.z*p.z;
             p+=float3(331,-121.-f.gulp*3.,0);
         }
         float3 local=p;
+        if(id==8 || id==9) {
+            // The pupil sits on the curved cornea. A forward glance across
+            // both eyes remains visible while he turns toward the viewer.
+            float z=side*p.z-31.8;
+            float inward=.19+.68*abs(sin(f.yaw));
+            local.x=365.+(p.x-365.)*cos(inward)+z*sin(inward)-1.8*f.gaze;
+        }
         float x=clamp((p.x-364.)/557.,0.,1.08);
         // The head starts the turn, then the peduncle and the veil follow.
         float tail=smoothstep(.08,.98,x);
         float steering=mix(f.bank,f.trail,smoothstep(.28,.92,x));
-        float bend=(11.+98.*f.effort)*sin(wave-5.3*x)+144.*steering;
-        p.z+=tail*bend;
+        float bend=(11.+98.*f.effort+56.*f.flutter)*sin(wave-5.3*x)+144.*steering;
+        // A wave travels along the spine. The free edge of the veil lags
+        // behind the attachment and folds inward as the fish brakes.
+        float spine=smoothstep(.04,.43,x)*(1.-smoothstep(.43,.88,x));
+        p.z+=spine*(22.*f.flex+13.*f.sweep*sin(wave-3.6*x));
+        if(id>=1 && id<=5) {
+            float hem=u*u;
+            float wake=sin(wave-4.8*u+v*4.)*(13.*f.sweep+19.*f.flutter);
+            p.z+=hem*(wake+23.*f.trail*sin(v*5.-u*3.));
+            p.x-=hem*(6.*f.sweep+.19*abs(wake));
+            p.y+=hem*(.42*wake+6.*sin(wave-5.2*u)*f.flutter);
+        }
+        // Roll the long veil out to one side on a frontal approach.
+        p.z+=tail*(bend+sin(f.yaw)*(89.+32.*sin(wave-2.7*x)));
         p.x-=tail*bend*bend*.00183;
         p.y+=tail*(3.+6.*f.effort)*sin(wave-6.*x+.97);
         p.xy-=float2(615,0);
@@ -144,6 +174,28 @@ private let bettaSource = """
 
     fragment float4 silk(Sample in [[stage_in]]) {
         float3 p=in.local;
+        if(in.part>=12) {
+            float2 q=p.xy;
+            float d=dot(q,q);
+            if(d>=1.) discard_fragment();
+            float z=sqrt(max(0.,1.-d));
+            float3 n=float3(q,z);
+            float sheen=powr(saturate(dot(n,float3(-.43,.61,.665))),29.);
+            float edge=smoothstep(.36,1.,d);
+            float alpha=in.action*(1.-smoothstep(.88,1.,d));
+            float3 tint;
+            if(in.part==15) {
+                float sun=saturate(dot(n,float3(-.36,.7,.61)));
+                tint=mix(float3(.39,.115,.037),float3(1.,.79,.27),sun)+.17*sheen;
+                tint*=.84+.23*noise(q*13.);
+            } else {
+                float shimmer=.5+.5*sin(10.*q.y+6.*q.x);
+                float3 film=mix(float3(.26,.74,1.),float3(.96,.69,1.),shimmer);
+                tint=mix(film,float3(1.,.99,.96),saturate(.24+sheen+.42*edge));
+                alpha*=saturate(.09+.72*edge+.96*sheen+.32*smoothstep(.36,.85,-q.y));
+            }
+            return float4(saturate(tint)*alpha,alpha);
+        }
         float u=in.uv.x,v=in.uv.y;
         float3 N=normalize(cross(dfdx(in.world),dfdy(in.world)));
         if(N.z<0.) N=-N;
@@ -192,7 +244,7 @@ private let bettaSource = """
         } else if(in.part>=10) {
             c=float3(.97,.8,.58)*(.53+.47*light)+spec*.27+.07*grain;
         } else if(in.part>=8) {
-            float2 xy=(p.xy-float2(365,-101))/15.3;
+            float2 xy=(p.xy-float2(365,-101))/16.;
             float r=length(xy);
             float iris=.5+.5*cos(atan2(xy.y,xy.x)*43.);
             c=mix(float3(.012,.026,.066),float3(.25,.41,.62)+.105*iris,smoothstep(.57,.69,r));
@@ -257,9 +309,10 @@ extension FinPose: GridPose {
     static let shader = bettaSource
     static let vertex = "swim"
     static let fragment = "silk"
-    static let parts = 12
+    static let parts = 16
 
     static func resolution(_ part: Int, _ tier: Int) -> (Int, Int) {
+        if part >= 12 { return (1, 1) }
         let cols: Int
         let rows: Int
         switch part {

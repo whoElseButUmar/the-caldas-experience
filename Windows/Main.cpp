@@ -316,6 +316,11 @@ struct Desktop {
         std::wstring sections[12];
         int n=engine(Label,group,-1,nullptr);
         for (int i=0;i<n;++i) {
+            if (group==6) {
+                if ((i==7 || i==8 || i==9 || i==11 || i==12 || i==13) && !(shown&3)) continue;
+                if (i==20 && (shown&3)!=3) continue;
+                if (i==21 && !(shown&4)) continue;
+            }
             if (group==5 && i==22) continue; // Follow My Pointer already has a persistent control.
             if (group==3 && (i==0 || i==1 || i==2 || i==7 || i==14)) continue;
             auto utf8=read(Label,group,i);
@@ -428,7 +433,11 @@ struct Desktop {
                 if (n==7 || (n>=26 && n<=28)) shown|=3;
                 if (n==8 || n==29) shown|=8;
             }
-            if (group==6) { shown|=8; follow&=~8; if (n>=7 && !(shown&3)) shown|=1; }
+            if (group==6) {
+                shown|=8;
+                follow&=~8;
+                if (n==21) follow&=~4;
+            }
             if (group==7) {
                 constexpr int mask[]={4,1,3,3,4,4,1,8};
                 if (n<8) shown|=mask[n];
@@ -581,6 +590,11 @@ void smoke(Desktop& d) {
     check(d.paused);
     d.command(Pause,{});
     check(engine(Label,4,-1,nullptr)==39);
+    check(engine(Label,6,-1,nullptr)==22);
+    d.shown=8;
+    d.command(Play+600+15,{});
+    check(d.shown==8);
+    d.shown=15;
     constexpr int width=1200,height=840;
     std::vector<Pixel> desktop(width*height,0xff263e50);
     double t=1;

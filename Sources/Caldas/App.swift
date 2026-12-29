@@ -598,11 +598,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if showFish, let fishPanel, let fishView {
             let oldCenter = fish.center
+            let hadEffects = fish.pose.pellet.w > 0 || fish.pose.bubbleA.w > 0 || fish.pose.bubbleB.w > 0 || fish.pose.bubbleC.w > 0
             motion.encounter = fish.step(
                 now: now, frame: screen.visibleFrame, scale: s, pointer: pt, cat: showCat ? motion : nil,
                 companion: ameliaPanel == nil ? nil : company.herMotion,
                 duck: showDuck && duck.swimmingAfterFish ? CGPoint(x: duck.feet.x, y: duck.feet.y + 52 * s) : nil,
                 friend: showDuck && duck.playingWithFish ? duck.feet : nil,
+                duckFeet: showDuck ? duck.feet : nil,
                 reduced: reduced)
             let fps: Double = fish.settled ? 15 : (conserve ? 24 : fish.brisk ? 60 : 30)
             if ameliaPanel != nil {
@@ -615,7 +617,7 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         curious: fish.courting) : nil
             }
             let needsFrame = reduced
-                ? oldCenter != fish.center || fishPanel.frame.width != 158 * s
+                ? hadEffects || oldCenter != fish.center || fishPanel.frame.width != 158 * s
                 : now - lastSwim >= 0.84 / fps
             if lastSwim == 0 || needsFrame {
                 let box = NSRect(
@@ -827,13 +829,13 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private enum FishChoice: String, CaseIterable {
-        case visit = "Visit Caldas"
-        case circle = "Swim Around Caldas"
-        case display = "Flare Fins"
-        case surface = "Swim to the Surface"
-        case rest = "Take a Break"
-    }
+    private static let fishChoices: [(String, Finnegan.Activity)] = [
+        ("Feed a Pellet", .snack), ("Blow Bubbles", .bubbles), ("Kiss the Pointer", .boop),
+        ("Play Peekaboo", .peek), ("Swim a Figure Eight", .eight), ("Race Across the Screen", .sprint),
+        ("Flare Fins", .display), ("Swim to the Surface", .surface), ("Take a Break", .rest),
+        ("Visit Caldas", .visit), ("Swim Around Caldas", .circle), ("Visit Amélia", .amelia),
+        ("Dance with Ducky", .duet),
+    ]
 
     @objc private func toggleDuck() {
         guard showFish || showCat else {
@@ -900,9 +902,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let list = NSMenu()
         list.autoenablesItems = false
         menu.addItem(withTitle: "Finnegan", action: nil, keyEquivalent: "").submenu = list
-        for (i, choice) in FishChoice.allCases.enumerated() {
+        for (i, choice) in Self.fishChoices.enumerated() {
             let item = list.addItem(
-                withTitle: choice.rawValue, action: #selector(fishAction(_:)), keyEquivalent: "")
+                withTitle: choice.0, action: #selector(fishAction(_:)), keyEquivalent: "")
             item.target = self
             item.tag = i
         }
@@ -971,15 +973,11 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func fishAction(_ item: NSMenuItem) {
-        guard showFish, FishChoice.allCases.indices.contains(item.tag) else { return }
+        guard showFish, Self.fishChoices.indices.contains(item.tag), !reduced else { return }
         if hidden { toggle() }
-        switch FishChoice.allCases[item.tag] {
-        case .visit: fish.request(.visit)
-        case .circle: fish.request(.circle)
-        case .display: fish.request(.display)
-        case .surface: fish.request(.surface)
-        case .rest: fish.request(.rest)
-        }
+        let choice = Self.fishChoices[item.tag].1
+        if choice == .duet { duck.request(.echo) }
+        fish.request(choice)
     }
 
     private func installMenu() {
@@ -1110,8 +1108,9 @@ final class CaldasApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let fishMenu = menu.item(withTitle: "Finnegan") {
             fishMenu.isHidden = !showFish
             for item in fishMenu.submenu?.items ?? [] {
-                let choice = FishChoice.allCases[item.tag]
-                item.isHidden = !showCat && (choice == .visit || choice == .circle)
+                let choice = Self.fishChoices[item.tag].1
+                item.isHidden = (!showCat && choice.requiresCat) || (choice == .amelia && ameliaPanel == nil)
+                    || (choice == .duet && !showDuck)
                 item.isEnabled = !reduced
             }
         }

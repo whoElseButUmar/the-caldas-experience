@@ -38,6 +38,15 @@ import AppKit
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
         }
         verify(4)
+        guard let games = menu.item(withTitle: "Finnegan")?.submenu else { fatalError("Missing Finnegan") }
+        for name in ["Feed a Pellet", "Blow Bubbles", "Kiss the Pointer", "Play Peekaboo",
+                     "Swim a Figure Eight", "Race Across the Screen", "Visit Amélia", "Dance with Ducky"] {
+            let index = games.indexOfItem(withTitle: name)
+            precondition(index >= 0 && games.items[index].isEnabled && !games.items[index].isHidden, name)
+            games.performActionForItem(at: index)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.065))
+            verify(4)
+        }
         guard let tricks = menu.item(withTitle: "Desktop Mischief")?.submenu else { fatalError() }
         precondition(tricks.item(withTitle: "Allow Moving My Pointer")?.state == .off)
         precondition(tricks.item(withTitle: "Automatic Mischief")?.state == .on)

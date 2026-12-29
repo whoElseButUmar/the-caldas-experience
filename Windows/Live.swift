@@ -62,7 +62,10 @@ private final class Live {
             walk.clearRequest(); pair.herWalk.clearRequest()
             pair.request(Routine.allCases[n])
         case 5: bird.request(DuckTrick.allCases[n])
-        case 6: fish.request(Finnegan.Activity.allCases[n])
+        case 6:
+            let game = Finnegan.Activity.allCases[n]
+            if game == .duet { bird.request(.echo) }
+            fish.request(game)
         case 7:
             let kind = Prank.allCases[n]
             if kind.kittenGame || kind == .prints { cal.play(nil); pair.herMotion.play(nil) }
@@ -192,7 +195,8 @@ private final class Live {
             let seen = fish.step(now:now,frame:frame,scale:1,pointer:pt,
                 cat:him ? cal : her ? pair.herMotion : nil, companion:both ? pair.herMotion : nil,
                 duck:duck && bird.swimmingAfterFish ? CGPoint(x:bird.feet.x,y:bird.feet.y+52) : nil,
-                friend:duck && bird.playingWithFish ? bird.feet : nil,reduced:reduced,followPointer:follow & 8 != 0)
+                friend:duck && bird.playingWithFish ? bird.feet : nil,duckFeet:duck ? bird.feet : nil,
+                reduced:reduced,followPointer:follow & 8 != 0)
             cal.encounter = seen
             let delta = SIMD2<Float>(Float(fish.center.x-hers.x),Float(fish.center.y-hers.y))
             pair.herMotion.encounter = length(delta) < 267 && !reduced
@@ -323,7 +327,9 @@ private func options(_ group: Int) -> [String] {
     }
     case 6: return ["Forage","Cruise","Drift","Swim to the Surface","Rest","Inspect the Pointer",
                     "Fan Out Fins","Visit a Kitten","Circle a Kitten","Tease a Kitten","Dart Away",
-                    "Follow a Kitten","Chase a Toy","Doze"]
+                    "Follow a Kitten","Chase a Toy","Doze","Blow Bubbles","Feed a Pellet",
+                    "Swim a Figure Eight","Kiss the Pointer","Race Across the Screen","Play Peekaboo",
+                    "Visit Amélia","Dance with Ducky"]
     case 7: return Prank.allCases.map { ($0.takesPointer ? "Steal the Pointer|" : "") + $0.rawValue }
     case 8,9: return ["Explore Freely","Walk Along the Taskbar","Jump onto a Window","Nap by the Taskbar"]
     case 10: return ["Stop Playing","Clean Up Everything"]

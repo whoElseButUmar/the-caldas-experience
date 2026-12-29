@@ -12,7 +12,8 @@ import simd
             if !withCat {
                 precondition(encounter == nil)
                 switch fish.activity {
-                case .cruise, .forage, .surface, .rest, .inspect, .drift, .display: break
+                case .cruise, .forage, .surface, .rest, .inspect, .drift, .display, .flee,
+                     .bubbles, .snack, .eight, .boop, .sprint, .peek: break
                 default: preconditionFailure("Unexpected solo activity \(fish.activity)")
                 }
             }
@@ -48,9 +49,88 @@ import simd
         print("Checked solo swimming, commands and hiding Caldas mid-circle at", hz, "Hz")
     }
 
+    static func checkGames(_ hz: Int, _ scale: CGFloat) {
+        let frame = CGRect(x: -1600, y: -270, width: 960, height: 680)
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        var fish = Finnegan()
+        var frameNumber = 0
+        func tick(_ pointer: CGPoint? = nil, duck: CGPoint? = nil, reduced: Bool = false) {
+            let old = fish.center
+            _ = fish.step(now: Double(frameNumber) / Double(hz), frame: frame, scale: scale,
+                          pointer: pointer ?? center, cat: nil, duckFeet: duck, reduced: reduced)
+            if frameNumber > 0 {
+                precondition(hypot(fish.center.x - old.x, fish.center.y - old.y) * CGFloat(hz) / scale < 335)
+            }
+            frameNumber += 1
+        }
+        func nose() -> CGPoint {
+            CGPoint(x: fish.center.x + scale * CGFloat(fish.pose.snout.x),
+                    y: fish.center.y + scale * CGFloat(fish.pose.snout.y))
+        }
+
+        fish.request(.snack)
+        var seenFood = false, eaten = false
+        var lastPellet = CGPoint.zero
+        for _ in 0..<(hz * 4) {
+            tick()
+            let food = fish.pose.pellet
+            if food.w > 0 {
+                seenFood = true
+                lastPellet = CGPoint(x: fish.center.x + scale * CGFloat(food.x), y: fish.center.y + scale * CGFloat(food.y))
+            } else if seenFood && !eaten {
+                let lip = nose()
+                precondition(hypot(lip.x - lastPellet.x, lip.y - lastPellet.y) / scale < 13, "Missed the pellet")
+                precondition(fish.pose.gulp > 0.22)
+                eaten = true
+            }
+        }
+        precondition(eaten)
+        fish.request(.bubbles)
+        var peak = 0
+        var previous: Float = 0
+        var blows = 0
+        for _ in 0..<(hz * 4) {
+            tick()
+            let pose = fish.pose
+            let count = [pose.bubbleA, pose.bubbleB, pose.bubbleC].filter { $0.w > 0 }.count
+            peak = max(peak, count)
+            if pose.gulp > 0.42 && previous <= 0.42 { blows += 1 }
+            previous = pose.gulp
+        }
+        precondition(peak >= 2 && blows == 4, "Bubble breaths")
+        fish.request(.peek)
+        var lookedOut = false
+        for _ in 0..<(hz * 3) {
+            tick()
+            lookedOut = lookedOut || (abs(fish.pose.yaw + .pi / 2) < 0.12 && fish.pose.spread > 0.65)
+        }
+        precondition(lookedOut)
+        fish.request(.boop)
+        var kiss = false
+        for _ in 0..<(hz * 9) {
+            tick()
+            let lip = nose()
+            if fish.pose.gulp > 0.3 && hypot(lip.x - center.x, lip.y - center.y) < 17 * scale { kiss = true }
+            if fish.activity != .boop { break }
+        }
+        precondition(kiss, "Pointer kiss")
+        fish.request(.duet)
+        tick(duck: center)
+        precondition(fish.activity == .duet)
+        tick()
+        precondition(fish.activity == .drift)
+        fish.request(.bubbles)
+        for _ in 0..<hz { tick() }
+        let held = fish.center
+        tick(reduced: true)
+        precondition(fish.pose.bubbleA == .zero && fish.center == held)
+        print("Checked feeding, bubbles, peekaboo, pointer kiss and hiding Ducky", hz, scale)
+    }
+
     static func main() {
         var seen = Set<Finnegan.Activity>()
         for hz in [15, 30, 60, 120] {
+            for size: CGFloat in [0.625, 1, 1.5, 2] { checkGames(hz, size) }
             let rect = CGRect(x: -1320, y: -375, width: 1260, height: 760)
             let pointer = CGPoint(x: -900, y: 250)
             var cat = Motion(spontaneous: false)
