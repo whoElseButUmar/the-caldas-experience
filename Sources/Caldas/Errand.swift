@@ -5,30 +5,6 @@ struct WindowBite {
     let point: CGPoint
     let inward: CGFloat
 
-    func crop(_ scale: CGFloat) -> CGRect {
-        CGRect(x: point.x - (inward < 0 ? 112 * scale : 0), y: point.y - 72 * scale,
-               width: 112 * scale, height: 144 * scale)
-    }
-
-    func carry(bill: CGPoint, feet: CGPoint, frame: CGRect, scale s: CGFloat, age: Double) -> CGPoint {
-        let original = crop(s)
-        let k = CGFloat(ease(Float(age / 0.36)))
-        let x = bill.x + (bill.x - feet.x) * 1.19
-        // Swing the piece under the bill instead of across Ducky’s eyes when he turns.
-        let turn = max(0, 1 - abs(bill.x - feet.x) / (46 * s))
-        let dest = min(frame.maxX - 56 * s, max(frame.minX + 56 * s, x))
-        let y = min(frame.maxY - 72 * s, max(frame.minY + 72 * s, bill.y - (16 + 64 * turn) * s))
-        return CGPoint(x: original.midX + k * (dest - original.midX), y: original.midY + k * (y - original.midY))
-    }
-
-    func returning(from p: CGPoint, scale s: CGFloat, elapsed: Double) -> CGPoint? {
-        let u = elapsed / 0.56
-        guard u < 1 else { return nil }
-        let k = CGFloat(u * u * (3 - 2 * u))
-        let home = crop(s)
-        return CGPoint(x: p.x + k * (home.midX - p.x), y: p.y + k * (home.midY - p.y))
-    }
-
     static func find(_ windows: [Ledges.Window], in frame: CGRect, scale s: CGFloat, from feet: CGPoint) -> Self? {
         for (i, w) in windows.enumerated() {
             let r = w.rect.intersection(frame)
@@ -40,11 +16,9 @@ struct WindowBite {
                 for offset: CGFloat in [0.5, 0.33, 0.67] {
                     let p = CGPoint(x: x, y: r.minY + offset * r.height)
                     guard p.y >= frame.minY + 65 * s, p.y <= frame.maxY - 70 * s else { continue }
-                    let edge = Self(id: w.id, point: p, inward: side)
-                    let mark = edge.crop(s)
-                    guard r.contains(mark) else { continue }
+                    let mark = CGRect(x: x - 31 * s, y: p.y - 31 * s, width: 62 * s, height: 62 * s)
                     if !windows.prefix(i).contains(where: { $0.rect.intersects(mark) }) {
-                        return edge
+                        return Self(id: w.id, point: p, inward: side)
                     }
                 }
             }
@@ -147,7 +121,7 @@ struct Errand {
             contact = now + 0.24
         }
         let t = contact.map { now - $0 } ?? -1
-        if t >= 1.5 {
+        if bite == nil && t >= 1.5 {
             let goal = route.steer(t - 1.5, from: duck.feet, pursuer: pursuer)
             projection = CGFloat(sin(duck.pose.yaw)) / sin(1.12)
             let yaw: Float = abs(goal.x - duck.feet.x) < 20 * scale

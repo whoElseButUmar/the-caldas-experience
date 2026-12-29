@@ -11,8 +11,7 @@ On Mac, choose a game from the cat in the menu bar. On Windows, click the cat ne
 Open the cat menu and choose **Desktop Mischief** to play a prank now. Leave **Automatic Mischief** on and the pets occasionally surprise you during a quiet moment in free roam. Open the menu to clear a prank. Reduce Motion pauses them all.
 
 - **Steal a Pointer Copy** lets you choose any pet. Finnegan grabs the arrow in his mouth, blows bubbles and swims off. Ducky flies across the screen and doubles back. Move your pointer over the thief to catch them. Try **Kitten Chase** to watch one kitten pounce on the arrow and run. The other catches up, swipes it and races back with the first kitten in pursuit. Choosing a kitten game switches the kittens to free roam.
-- **Take a Window Bite** lets Ducky carry a piece of a visible window around the screen. Hover over him or the piece to put it back. Moving or closing the window ends the chase. The window stays usable.
-  - This game uses one small image from the window edge, which can include private text. It stays in memory during the game. Mac users need to allow Screen Recording. **Allow Automatic Window Bites** is off by default.
+- **Take a Window Bite** leaves a small bite mark and a few crumbs on a visible window edge. The mark disappears after three seconds. You can keep using the window the whole time.
 - **Sneeze Out Pointers** sends seven tiny arrows flying out of Ducky’s bill.
 - **Leave Inky Paw Prints** sends Caldas or Amélia walking along the Dock. The prints fade behind them. Choosing this switches the kittens to free roam.
 - **Blow a Pointer Bubble** lets Finnegan trap a little arrow in a bubble until it pops.

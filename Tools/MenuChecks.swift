@@ -49,6 +49,8 @@ import AppKit
         }
         guard let tricks = menu.item(withTitle: "Desktop Mischief")?.submenu else { fatalError() }
         precondition(tricks.item(withTitle: "Allow Moving My Pointer")?.state == .off)
+        precondition(tricks.item(withTitle: "Take a Window Bite")?.isHidden == false)
+        precondition(tricks.item(withTitle: "Allow Automatic Window Bites") == nil)
         precondition(tricks.item(withTitle: "Automatic Mischief")?.state == .on)
         guard let players = tricks.item(withTitle: "Steal a Pointer Copy")?.submenu else { fatalError() }
         precondition(players.items.map(\.title) == ["Ducky", "Caldas", "Amélia", "Kitten Chase", "Finnegan"])

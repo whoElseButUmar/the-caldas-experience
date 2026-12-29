@@ -12,7 +12,7 @@ Use [GitHub’s private vulnerability reporting form](https://github.com/whoElse
 
 The Windows app runs under your account. The offline installer requires no administrator privileges and adds no login task or service. The optional installer adds the app to your local Programs folder and creates a Start menu shortcut. Windows downloads are unsigned. Verify the SHA-256 checksums on the Windows release page or [build from source](Windows/README.md#build-and-test).
 
-The pets use pointer position, mouse button and modifier states, display boundaries and visible window edges. When a kitten follows the pointer, the app also listens for mouse wheel movement to adjust the kitten’s gaze. It does not read the clipboard or look up window titles. Only the optional window bite uses pixels. Settings are stored under `HKEY_CURRENT_USER\Software\The Caldas Experience`. The installer removes that key on uninstall. The kittens save their activity preferences separately through Foundation’s local user defaults.
+The pets use pointer position, mouse button and modifier states, display boundaries and visible window edges. When a kitten follows the pointer, the app also listens for mouse wheel movement to adjust the kitten’s gaze. The app does not capture screen pixels, look up window titles or read the clipboard. Settings are stored under `HKEY_CURRENT_USER\Software\The Caldas Experience`. The installer removes that key on uninstall. The kittens save their activity preferences separately through Foundation’s local user defaults.
 
 The pets chase a pointer copy by default. **Allow Moving My Pointer** lets a pet carry the real pointer during a requested game or a spontaneous chase. Spontaneous chases need six seconds of pointer inactivity. The app checks recent input and mouse buttons, limits each carry to the current display and stops on user input or after 20 seconds. It never generates clicks or disables input.
 
@@ -42,13 +42,7 @@ The app polls the pointer location, mouse buttons and modifier state. It listens
 
 Caldas, Amélia, Ducky and Finnegan carry a drawing of an arrow by default. **Desktop Mischief → Allow Moving My Pointer** lets all four carry the real pointer for up to 20 seconds on the same display. The kittens can pass it between them during a chase. The app checks how long ago you typed or scrolled without reading key codes. Moving the pointer or pressing a mouse button interrupts the carry. The app never generates clicks, hides the pointer or disables mouse input.
 
-While the kittens explore, Ducky takes a window bite or the menu checks whether a jump is possible, the app asks macOS for a list of visible windows. It checks window numbers, positions, sizes, stacking order, opacity and process IDs to find exposed edges and skip its own windows. It ignores window titles and keeps landing spots in memory. Only the optional window bite uses window content.
-
-### Window bites on both platforms
-
-**Take a Window Bite** copies one small image from a visible window edge (112 × 144 points at standard pet size). This can include private text. It displays the piece beside Ducky and covers the matching area with a click-through overlay. It leaves the source app and its files unchanged. The pets discard the image when you catch Ducky, open the menu or interrupt the game. The app never saves or transmits it.
-
-Automatic bites are off by default. They require both automatic mischief and **Allow Automatic Window Bites**. On Mac, the feature also requires Screen Recording permission. Denying access leaves the other games available.
+While the kittens explore, Ducky takes a window bite or the menu checks whether a jump is possible, the app asks macOS for a list of visible windows. It checks window numbers, positions, sizes, stacking order, opacity and process IDs to find exposed edges and skip its own windows. It ignores window titles and keeps landing spots in memory. Ducky draws a temporary bite mark at the edge of a window. The app never captures window contents or requests Screen Recording permission.
 
 The app stores pet size, movement mode, automatic play, mischief, pointer movement, sound and visibility settings locally. It also saves each kitten’s activity preferences, preferred sleeping side, trust level and shared nap count. The remembered nap location stays in memory and disappears when you quit. It does not record pointer history, capture the screen, read the clipboard or collect analytics. It also stores your update preference and the time of the last automatic check.
 

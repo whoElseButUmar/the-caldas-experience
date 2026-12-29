@@ -8,15 +8,18 @@ struct WindowsChecks {
         for rate in [15, 30, 60] {
             for kind in [Prank.bite, .heist, .finnegan] {
                 let game = Mischief()
-                let screen = CGRect(x: -1240, y: 33, width: 1220, height: 740)
+                let screen = CGRect(x: rate == 30 ? 0 : -1240, y: 33, width: 1220, height: 740)
                 var pointer = CGPoint(x: screen.midX, y: screen.midY)
                 var duck = Ducky(), fish = Finnegan(), a = Wander(), b = Wander()
                 let him = Motion(), her = Motion(amelia: true)
-                game.windows = [.init(id: 11, rect: screen.insetBy(dx: 205, dy: 56))]
+                let window = screen.insetBy(dx: 205, dy: 56)
+                game.windows = [.init(id: 11, rect: window)]
+                let left = duck.feet.x < window.midX
                 game.settings(auto: false, carry: false)
                 game.request(kind, now: 0)
                 var first: Double?
                 var caught = false
+                var healed = false
                 var range = CGRect.null
                 for i in 0...(rate * 52) {
                     let now = Double(i) / Double(rate)
@@ -30,26 +33,43 @@ struct WindowsChecks {
                     game.render(now: now, top: 800, duck: duck, fish: fish, his: him, hers: her)
                     precondition(game.warp == nil)
                     guard let effect = game.effects.last else {
-                        if first != nil { break }
+                        if let first {
+                            if kind == .bite {
+                                precondition(abs(now - first - 3) <= 1.01 / Double(rate))
+                                healed = true
+                            }
+                            break
+                        }
                         continue
                     }
                     if first == nil { first = now }
-                    let bite = kind == .bite
-                    precondition(effect.0 == (bite ? .chip : .pointer))
-                    if bite { precondition(game.effects.count == 2 && game.biteID == 11) }
-                    var point = effect.1
-                    if bite { point.x += 56 * effect.3 }
+                    if kind == .bite {
+                        let mark = game.effects[0]
+                        precondition(mark.0 == .bite && mark.1.y == window.midY)
+                        precondition(mark.1.x == (left ? window.minX : window.maxX))
+                        precondition(mark.3 == (left ? 1 : -1))
+                        precondition(abs(mark.2 - (now - first!)) < 1.01 / Double(rate))
+                        if mark.2 < 0.65 {
+                            precondition(game.effects.count == 2 && effect.0 == .chip)
+                        } else {
+                            precondition(game.effects.count == 1)
+                        }
+                        continue
+                    }
+                    precondition(effect.0 == .pointer)
+                    let point = effect.1
                     range = range.union(CGRect(origin: point, size: CGSize(width: 1, height: 1)))
-                    if now - first! > (bite ? 34 : 16) {
+                    if now - first! > 16 {
                         caught = true
                         pointer = point
                     }
                 }
+                if kind == .bite { precondition(healed); continue }
                 precondition(caught && game.effects.isEmpty, "Failed to catch \(kind) at \(rate) Hz")
                 precondition(range.width > 620 && range.height > 350, "Short chase \(kind) \(range)")
             }
         }
-        print("Caught Ducky and Finnegan across the desktop at 15, 30 and 60 Hz.")
+        print("Checked three-second bites on both edges and pointer chases at 15, 30 and 60 Hz.")
     }
 
     static func virtualPointer() {

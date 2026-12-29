@@ -23,8 +23,8 @@ swiftc Sources/Caldas/{Dynamics,Antics,Motion,Finnegan,Wander,Rig,Model,GridRend
 swiftc Sources/Caldas/PetSession.swift Tools/SessionChecks.swift -o .build/session-checks
 .build/session-checks
 mkdir -p .build/menu-check
-swiftc -target "$(uname -m)-apple-macos13.0" -parse-as-library -emit-library -emit-module -module-name Caldas -enable-testing \
+swiftc -parse-as-library -emit-library -emit-module -module-name Caldas -enable-testing \
     Sources/Caldas/*.swift -o .build/menu-check/libCaldas.dylib
-swiftc -target "$(uname -m)-apple-macos13.0" -parse-as-library -I .build/menu-check -L .build/menu-check -lCaldas \
+swiftc -parse-as-library -I .build/menu-check -L .build/menu-check -lCaldas \
     Tools/MenuChecks.swift -o .build/menu-check/menus
 .build/menu-check/menus -hideDucky NO -hideAmelia NO -hideCaldas NO -hideFinnegan NO -separateActivities YES

@@ -2,7 +2,6 @@
 import Foundation
 #else
 import AppKit
-import ScreenCaptureKit
 #endif
 
 enum Prank: String, CaseIterable {
@@ -32,7 +31,6 @@ enum Prank: String, CaseIterable {
 
 #if !WINDOWS_PORT
 private final class PrankView: NSView {
-    var piece: CGImage?
     var art = PrankArt.pointer
     var age: CGFloat = 0
     var direction: CGFloat = 1
@@ -44,11 +42,7 @@ private final class PrankView: NSView {
         c.saveGState()
         c.translateBy(x: bounds.midX, y: bounds.midY)
         c.scaleBy(x: scale, y: scale)
-        if let piece {
-            PrankArt.windowPiece(c, image: piece, side: direction, carried: art == .chip)
-        } else {
-            art.draw(c, age: age, direction: direction)
-        }
+        art.draw(c, age: age, direction: direction)
         c.restoreGState()
     }
 }
@@ -65,12 +59,10 @@ final class Mischief: NSObject {
     var warp: CGPoint?
     static var inputBusy = false
     static var recentInput = false
-    func settings(auto: Bool, carry: Bool, bites: Bool = false) {
+    func settings(auto: Bool, carry: Bool) {
         automatic = auto
         real = carry
-        automaticBites = bites
     }
-    var biteID: UInt32? { scene?.errand?.bite?.id }
     func request(_ kind: Prank, now: Double) {
         pending = kind
         requestedAt = now
@@ -81,7 +73,6 @@ final class Mischief: NSObject {
     #else
     private let defaults: UserDefaults
     #endif
-    private var automaticBites = false
     private var automatic: Bool
     private var real: Bool
     private var pending: Prank?
@@ -109,17 +100,12 @@ final class Mischief: NSObject {
         let frame: CGRect
         let scale: CGFloat
         var errand: Errand?
-        #if !WINDOWS_PORT
-        var capturing = false
-        var piece: CGImage?
-        #endif
         var swim: Getaway?
         var taken: Double?
         var initialPointer = CGPoint.zero
         var pursuing = false
         var catchPoint: CGPoint?
         var cargo: CGPoint?
-        var returning: Double?
         var game: KittenHeist?
         var plans: Invitations?
         var cursor: PointerCarry?
@@ -142,7 +128,6 @@ final class Mischief: NSObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         automatic = !defaults.bool(forKey: "pauseMischief")
-        automaticBites = defaults.bool(forKey: "automaticBites")
         real = defaults.bool(forKey: "allowPointerCarry")
     }
 
@@ -166,7 +151,6 @@ final class Mischief: NSObject {
         }
         list.addItem(.separator())
         add("Automatic Mischief", #selector(toggleAutomatic))
-        add("Allow Automatic Window Bites", #selector(toggleBites))
         add("Allow Moving My Pointer", #selector(togglePointer))
     }
 
@@ -179,10 +163,6 @@ final class Mischief: NSObject {
         steal.title = real ? "Steal My Pointer" : "Steal a Pointer Copy"
         for item in list.items + players.items {
             if item.action == #selector(toggleAutomatic) { item.state = automatic ? .on : .off }
-            if item.action == #selector(toggleBites) {
-                item.isHidden = !duck
-                item.state = automaticBites ? .on : .off
-            }
             if item.action == #selector(togglePointer) {
                 item.isHidden = !duck && !cats && !fish
                 item.state = real ? .on : .off
@@ -196,33 +176,10 @@ final class Mischief: NSObject {
 
     @objc private func play(_ item: NSMenuItem) {
         let kind = Prank.allCases[item.tag]
-        if kind == .bite && !windowAccess() { return }
         pending = kind
         wantsWalk = pending == .prints || pending?.kittenGame == true
         requestedAt = ProcessInfo.processInfo.systemUptime
         idleSince = requestedAt
-    }
-
-    private func windowAccess() -> Bool {
-        if CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() { return true }
-        let alert = NSAlert()
-        alert.messageText = "Ducky needs Screen Recording permission"
-        alert.informativeText = "To carry a piece of a visible window, Ducky needs access in System Settings. He keeps the small image in memory until the chase ends. You can play every other game without it."
-        alert.runModal()
-        return false
-    }
-
-    @objc private func toggleBites() {
-        if !automaticBites {
-            let alert = NSAlert()
-            alert.messageText = "Let Ducky take window bites on his own?"
-            alert.informativeText = "When Automatic Mischief is on, Ducky may copy a small part of a visible window, including private text. The piece stays on your screen until you catch him or open the menu. The app never saves or sends the image."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Allow Window Bites")
-            guard alert.runModal() == .alertSecondButtonReturn, windowAccess() else { return }
-        }
-        automaticBites.toggle()
-        defaults.set(automaticBites, forKey: "automaticBites")
     }
 
     @objc private func toggleAutomatic() {
@@ -336,7 +293,6 @@ final class Mischief: NSObject {
                 $0.available(
                     duck: showDuck && duck.trick != .nap, cats: showCats && !wander.sleeping,
                     fish: showFish && !fish.resting, her: showHer && !partner.sleeping)
-                    && ($0 != .bite || automaticBites)
                     && (!$0.takesPointer || frame.contains(pointer))
                     && (!$0.kittenGame || (!duck.chasing && (!showHer || !partner.sleeping)))
             }
@@ -398,7 +354,7 @@ final class Mischief: NSObject {
         }
         guard let run = scene else { return nil }
         let pointerTime = run.taken.map { now - $0 } ?? 0
-        let lifetime: Double = run.game != nil ? 52 : run.taken == nil ? 24 : run.kind == .bite ? .infinity : 47
+        let lifetime: Double = run.game != nil ? 52 : run.taken == nil ? 24 : 47
         guard run.frame == frame, run.scale == s, now - run.start < lifetime,
             run.cursor == nil || pointerTime < 20,
             run.kind.available(duck: showDuck, cats: showCats, fish: showFish, her: showHer),
@@ -407,16 +363,16 @@ final class Mischief: NSObject {
             cancel()
             return nil
         }
-        if run.cursor == nil, run.taken != nil, run.returning == nil {
+        if run.cursor == nil, run.taken != nil {
             if hypot(pointer.x - run.initialPointer.x, pointer.y - run.initialPointer.y) > 9 * s {
                 run.pursuing = true
             }
             let close = [run.catchPoint, run.cargo].compactMap { $0 }.contains {
-                hypot(pointer.x - $0.x, pointer.y - $0.y) < (run.kind == .bite ? 63 : 45) * s
+                hypot(pointer.x - $0.x, pointer.y - $0.y) < 45 * s
             }
             if run.pursuing && pointerTime >= 1.5 && close {
-                if run.kind == .bite { run.returning = now }
-                else { cancel(); return nil }
+                cancel()
+                return nil
             }
         }
         if run.kind == .finnegan, let p = run.anchor {
@@ -449,7 +405,6 @@ final class Mischief: NSObject {
         used += 1
         guard let view = panel.contentView as? PrankView else { return }
         if rect != panel.frame { panel.setFrame(rect, display: false) }
-        view.piece = (art == .bite || art == .chip) ? run.piece : nil
         view.art = art
         view.scale = run.scale
         view.age = age
@@ -499,69 +454,6 @@ final class Mischief: NSObject {
         } else { cancel() }
     }
 
-    #if !WINDOWS_PORT
-    @available(macOS, introduced: 13, deprecated: 14, obsoleted: 14)
-    private static func legacyPiece(_ crop: CGRect, window id: CGWindowID) -> CGImage? {
-        CGWindowListCreateImage(crop, .optionIncludingWindow, id, [.boundsIgnoreFraming, .bestResolution])
-    }
-
-    private static func capture(_ crop: CGRect, window id: CGWindowID) async throws -> CGImage? {
-        guard CGPreflightScreenCaptureAccess() else { return nil }
-        if #available(macOS 14, *) {
-            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-            guard let window = content.windows.first(where: { $0.windowID == id }),
-                  window.frame.contains(crop),
-                  let screen = content.displays.first(where: { $0.frame.contains(crop) }) else { return nil }
-            let filter = SCContentFilter(display: screen, including: [window])
-            let options = SCStreamConfiguration()
-            options.sourceRect = crop.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
-            options.width = Int(ceil(crop.width * 2))
-            options.height = Int(ceil(crop.height * 2))
-            options.showsCursor = false
-            return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: options)
-        } else {
-            return legacyPiece(crop, window: id)
-        }
-    }
-    #endif
-
-    private func windowChase(_ run: Scene, edge: WindowBite, bill: CGPoint, feet: CGPoint,
-                             now: Double, top: CGFloat) {
-        let s = run.scale
-        if run.taken == nil {
-            #if !WINDOWS_PORT
-            if run.piece == nil {
-                guard !run.capturing else { return }
-                run.capturing = true
-                let r = edge.crop(s)
-                let crop = CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
-                Task { [weak self, weak run] in
-                    let image = try? await Self.capture(crop, window: edge.id)
-                    guard let self, let run, self.scene === run else { return }
-                    guard let image, image.width > 1, image.height > 1 else { self.cancel(); return }
-                    run.piece = image
-                }
-                return
-            }
-            #endif
-            run.taken = now
-        }
-        let center: CGPoint
-        if let start = run.returning, let from = run.cargo {
-            guard let p = edge.returning(from: from, scale: s, elapsed: now - start) else {
-                cancel()
-                return
-            }
-            center = p
-        } else {
-            center = edge.carry(bill: bill, feet: feet, frame: run.frame, scale: s, age: now - (run.taken ?? now))
-            run.cargo = center
-        }
-        show(.bite, at: edge.point, age: 0, side: edge.inward)
-        let origin = CGPoint(x: center.x - edge.inward * 56 * s, y: center.y)
-        show(.chip, at: origin, age: 0, side: edge.inward)
-    }
-
     func render(now: Double, top: CGFloat, duck: Ducky, fish: Finnegan, his: Motion, hers: Motion) {
         guard let run = scene else { return }
         #if !WINDOWS_PORT
@@ -593,10 +485,13 @@ final class Mischief: NSObject {
         case .heist, .bite:
             guard let route = run.errand, let contact = route.contact, now >= contact else { return }
             let bill = route.bill(duck.feet)
-            run.catchPoint = CGPoint(x: duck.feet.x, y: duck.feet.y + 53 * s)
             if let bite = route.bite {
-                windowChase(run, edge: bite, bill: bill, feet: duck.feet, now: now, top: top)
+                let t = now - contact
+                guard t < 3 else { cancel(); return }
+                show(.bite, at: bite.point, age: t, side: bite.inward)
+                if t < 0.65 { show(.chip, at: bill, age: t, side: route.facing) }
             } else {
+                run.catchPoint = CGPoint(x: duck.feet.x, y: duck.feet.y + 53 * s)
                 run.direction = route.facing
                 carry(run, point: bill, now: now, top: top)
             }

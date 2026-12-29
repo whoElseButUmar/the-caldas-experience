@@ -41,7 +41,7 @@ Pick a photo to watch a short clip. On Mac and Windows, the pets wander right ov
 
 **[Finnegan](docs/pet-guide.md#meet-finnegan)** will give your pointer a kiss if you hold it still near his nose. Try **Feed a Pellet** or **Dance with Ducky** in his menu.
 
-**[Ducky](docs/pet-guide.md#meet-ducky)** can fake a nap, tag a kitten and run, or fly off with a piece of a window. Open **Desktop Mischief → Take a Window Bite** and hover over him to get it back.
+**[Ducky](docs/pet-guide.md#meet-ducky)** can fake a nap, tag a kitten and run, or nibble a window. Choose **Desktop Mischief → Take a Window Bite** and watch the crumbs fall.
 
 ## Install
 
@@ -83,7 +83,7 @@ shasum -a 256 -c The-Caldas-Experience.dmg.sha256
 - **Clean up the evidence.** Hold <kbd>⌥ Option</kbd> on Mac or <kbd>Alt</kbd> on Windows over a scratch and wipe it with the cloth. There’s [a tool for every mess](docs/pet-guide.md#clean-up-after-caldas).
 - **Keep just your favorites.** Hide individual pets in the cat menu. The app remembers who stayed.
 
-The pets work offline. They use window edges and pointer movement on your device. Only the optional window bite copies a small image from a visible window edge. The app keeps it in memory during the chase and never saves or sends it. Automatic bites are off by default. The app never reads your clipboard or sends usage data. Update checks are optional and contact GitHub. [Security and privacy](SECURITY.md)
+The pets work offline. They use window edges and pointer movement on your device. The app never captures your screen, reads your clipboard or sends usage data. Update checks are optional and contact GitHub. [Security and privacy](SECURITY.md)
 
 ## Windows updates
 
