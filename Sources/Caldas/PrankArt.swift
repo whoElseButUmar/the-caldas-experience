@@ -7,12 +7,40 @@ enum PrankArt {
 
     var radius: CGFloat {
         switch self {
-        case .paw, .chip: return 18
+        case .paw: return 18
+        case .chip, .bite: return 150
         case .pointer: return 38
-        case .bite: return 105
         case .bubble: return 132
         case .sneeze: return 163
         }
+    }
+
+    static func windowPiece(_ c: CGContext, image: CGImage, side: CGFloat, carried: Bool) {
+        let path = CGMutablePath()
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * side, y: y) }
+        path.move(to: point(0, 72))
+        for (x, y, a, b, u, v): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) in [
+            (39, 61, 19, 74, 32, 70), (79, 47, 57, 67, 75, 59),
+            (104, 19, 96, 48, 107, 34), (106, -18, 115, 9, 115, -8),
+            (82, -47, 108, -33, 98, -47), (41, -62, 75, -61, 56, -68),
+            (0, -72, 25, -73, 13, -70)
+        ] {
+            path.addCurve(to: point(x, y), control1: point(a, b), control2: point(u, v))
+        }
+        path.closeSubpath()
+        if carried {
+            c.setShadow(offset: CGSize(width: 0, height: -3), blur: 5, color: color(0x110d23, 0.48))
+            c.addPath(path)
+            c.setFillColor(color(0xffffff))
+            c.fillPath()
+            c.setShadow(offset: .zero, blur: 0, color: nil)
+            c.addPath(path)
+            c.clip()
+            c.draw(image, in: CGRect(x: side > 0 ? 0 : -112, y: -72, width: 112, height: 144))
+        } else {
+            c.gradient(path, color(0x191522), color(0x3d3446))
+        }
+        c.line(path, color(0xffffff, 0.6), 1.8)
     }
 
     private static let arrow: CGPath = {

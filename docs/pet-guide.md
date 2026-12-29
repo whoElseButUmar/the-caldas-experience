@@ -10,19 +10,22 @@ On Mac, choose a game from the cat in the menu bar. On Windows, click the cat ne
 
 Open the cat menu and choose **Desktop Mischief** to play a prank now. Leave **Automatic Mischief** on and the pets occasionally surprise you during a quiet moment in free roam. Open the menu to clear a prank. Reduce Motion pauses them all.
 
-- **Steal a Pointer Copy** lets you choose Caldas, Amélia or Ducky. Try **Kitten Chase** to watch one kitten pounce on the arrow and run. The other catches up, swipes it and races back with the first kitten in pursuit. Choosing a kitten game switches the kittens to free roam.
-- **Take a Window Bite** leaves a scalloped mark and a few crumbs on an exposed window edge. The mark heals in three seconds. Your window still works as usual.
+- **Steal a Pointer Copy** lets you choose any pet. Finnegan grabs the arrow in his mouth, blows bubbles and swims off. Ducky flies across the screen and doubles back. Move your pointer over the thief to catch them. Try **Kitten Chase** to watch one kitten pounce on the arrow and run. The other catches up, swipes it and races back with the first kitten in pursuit. Choosing a kitten game switches the kittens to free roam.
+- **Take a Window Bite** lets Ducky carry a piece of a visible window around the screen. Hover over him or the piece to put it back. Moving or closing the window ends the chase. The window stays usable.
+  - This game uses one small image from the window edge, which can include private text. It stays in memory during the game. Mac users need to allow Screen Recording. **Allow Automatic Window Bites** is off by default.
 - **Sneeze Out Pointers** sends seven tiny arrows flying out of Ducky’s bill.
 - **Leave Inky Paw Prints** sends Caldas or Amélia walking along the Dock. The prints fade behind them. Choosing this switches the kittens to free roam.
 - **Blow a Pointer Bubble** lets Finnegan trap a little arrow in a bubble until it pops.
 
-To let the pets carry your actual pointer, turn on **Allow Moving My Pointer**. Choose **Steal My Pointer → Kitten Chase**, move the pointer near the middle of the pets’ display and leave it still. The kittens can jump for a high catch. Move the pointer or press a mouse button to take it back. The pets use a copy if they can’t reach your pointer safely. Turn the option off to go back to copies for all three pets.
+To let the pets carry your actual pointer, turn on **Allow Moving My Pointer**. Choose **Steal My Pointer → Kitten Chase**, move the pointer near the middle of the pets’ display and leave it still. The kittens can jump for a high catch. Move the pointer or press a mouse button to take it back. The pets use a copy if they can’t reach your pointer safely. Turn the option off to go back to copies for all four pets.
 
 ## Meet Ducky
 
 <img src="ducky.jpg" width="540" alt="Ducky tucks a pink-handled butter knife under one wing">
 
-Ducky has a soft yellow coat, a tuft that bobs as he walks and a habit of stealing the butter knife. He picks his own games. To choose one of his 30 actions, open **Ducky** in the cat menu. Games with other pets appear when those pets are visible.
+Ducky has a soft yellow coat, a tuft that bobs as he walks and a habit of stealing the butter knife. He picks his own games. To choose one of his 41 actions, open **Ducky** in the cat menu. Games with other pets appear when those pets are visible.
+
+Try **Games and Tricks → Fake a Nap and Bolt**. Watch for the little peek before he takes off. Under **With Friends**, try **Tag a Kitten and Run** or **Race Finnegan**.
 
 Hold **Option** and move the pointer over his head for scritches, his bill for a nibble or his belly for a tickle. Try **Quack Twice**, **Little Habits → Big Yawn** or **Games and Tricks → Catch a Pea** to see how Ducky moves his bill and tongue.
 

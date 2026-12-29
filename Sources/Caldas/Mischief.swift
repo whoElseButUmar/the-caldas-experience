@@ -2,6 +2,7 @@
 import Foundation
 #else
 import AppKit
+import ScreenCaptureKit
 #endif
 
 enum Prank: String, CaseIterable {
@@ -14,21 +15,24 @@ enum Prank: String, CaseIterable {
     case prints = "Leave Inky Paw Prints"
     case bubbles = "Blow a Pointer Bubble"
 
+    case finnegan = "Finnegan"
+
     var kittenGame: Bool { self == .caldas || self == .amelia || self == .chase }
-    var takesPointer: Bool { self == .heist || kittenGame }
+    var takesPointer: Bool { self == .heist || self == .finnegan || kittenGame }
 
     func available(duck: Bool, cats: Bool, fish: Bool, her: Bool = false) -> Bool {
         switch self {
         case .heist, .bite, .sneeze: return duck
         case .caldas, .prints: return cats
         case .amelia, .chase: return cats && her
-        case .bubbles: return fish
+        case .bubbles, .finnegan: return fish
         }
     }
 }
 
 #if !WINDOWS_PORT
 private final class PrankView: NSView {
+    var piece: CGImage?
     var art = PrankArt.pointer
     var age: CGFloat = 0
     var direction: CGFloat = 1
@@ -40,7 +44,11 @@ private final class PrankView: NSView {
         c.saveGState()
         c.translateBy(x: bounds.midX, y: bounds.midY)
         c.scaleBy(x: scale, y: scale)
-        art.draw(c, age: age, direction: direction)
+        if let piece {
+            PrankArt.windowPiece(c, image: piece, side: direction, carried: art == .chip)
+        } else {
+            art.draw(c, age: age, direction: direction)
+        }
         c.restoreGState()
     }
 }
@@ -57,7 +65,12 @@ final class Mischief: NSObject {
     var warp: CGPoint?
     static var inputBusy = false
     static var recentInput = false
-    func settings(auto: Bool, carry: Bool) { automatic = auto; real = carry }
+    func settings(auto: Bool, carry: Bool, bites: Bool = false) {
+        automatic = auto
+        real = carry
+        automaticBites = bites
+    }
+    var biteID: UInt32? { scene?.errand?.bite?.id }
     func request(_ kind: Prank, now: Double) {
         pending = kind
         requestedAt = now
@@ -68,6 +81,7 @@ final class Mischief: NSObject {
     #else
     private let defaults: UserDefaults
     #endif
+    private var automaticBites = false
     private var automatic: Bool
     private var real: Bool
     private var pending: Prank?
@@ -95,6 +109,17 @@ final class Mischief: NSObject {
         let frame: CGRect
         let scale: CGFloat
         var errand: Errand?
+        #if !WINDOWS_PORT
+        var capturing = false
+        var piece: CGImage?
+        #endif
+        var swim: Getaway?
+        var taken: Double?
+        var initialPointer = CGPoint.zero
+        var pursuing = false
+        var catchPoint: CGPoint?
+        var cargo: CGPoint?
+        var returning: Double?
         var game: KittenHeist?
         var plans: Invitations?
         var cursor: PointerCarry?
@@ -117,6 +142,7 @@ final class Mischief: NSObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         automatic = !defaults.bool(forKey: "pauseMischief")
+        automaticBites = defaults.bool(forKey: "automaticBites")
         real = defaults.bool(forKey: "allowPointerCarry")
     }
 
@@ -140,6 +166,7 @@ final class Mischief: NSObject {
         }
         list.addItem(.separator())
         add("Automatic Mischief", #selector(toggleAutomatic))
+        add("Allow Automatic Window Bites", #selector(toggleBites))
         add("Allow Moving My Pointer", #selector(togglePointer))
     }
 
@@ -148,12 +175,16 @@ final class Mischief: NSObject {
         guard let root = menu.item(withTitle: "Desktop Mischief"), let list = root.submenu else { return }
         root.isEnabled = !paused
         guard let steal = list.items.first, let players = steal.submenu else { return }
-        steal.isHidden = !duck && !cats
+        steal.isHidden = !duck && !cats && !fish
         steal.title = real ? "Steal My Pointer" : "Steal a Pointer Copy"
         for item in list.items + players.items {
             if item.action == #selector(toggleAutomatic) { item.state = automatic ? .on : .off }
+            if item.action == #selector(toggleBites) {
+                item.isHidden = !duck
+                item.state = automaticBites ? .on : .off
+            }
             if item.action == #selector(togglePointer) {
-                item.isHidden = !duck && !cats
+                item.isHidden = !duck && !cats && !fish
                 item.state = real ? .on : .off
             }
             if item.action == #selector(play(_:)) {
@@ -164,10 +195,34 @@ final class Mischief: NSObject {
     }
 
     @objc private func play(_ item: NSMenuItem) {
-        pending = Prank.allCases[item.tag]
+        let kind = Prank.allCases[item.tag]
+        if kind == .bite && !windowAccess() { return }
+        pending = kind
         wantsWalk = pending == .prints || pending?.kittenGame == true
         requestedAt = ProcessInfo.processInfo.systemUptime
         idleSince = requestedAt
+    }
+
+    private func windowAccess() -> Bool {
+        if CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() { return true }
+        let alert = NSAlert()
+        alert.messageText = "Ducky needs Screen Recording permission"
+        alert.informativeText = "To carry a piece of a visible window, Ducky needs access in System Settings. He keeps the small image in memory until the chase ends. You can play every other game without it."
+        alert.runModal()
+        return false
+    }
+
+    @objc private func toggleBites() {
+        if !automaticBites {
+            let alert = NSAlert()
+            alert.messageText = "Let Ducky take window bites on his own?"
+            alert.informativeText = "When Automatic Mischief is on, Ducky may copy a small part of a visible window, including private text. The piece stays on your screen until you catch him or open the menu. The app never saves or sends the image."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Allow Window Bites")
+            guard alert.runModal() == .alertSecondButtonReturn, windowAccess() else { return }
+        }
+        automaticBites.toggle()
+        defaults.set(automaticBites, forKey: "automaticBites")
     }
 
     @objc private func toggleAutomatic() {
@@ -251,6 +306,7 @@ final class Mischief: NSObject {
         paused: Bool, free: Bool, showDuck: Bool, showCats: Bool, showHer: Bool, showFish: Bool,
         duck: inout Ducky, fish: inout Finnegan, wander: inout Wander, partner: inout Wander
     ) -> DuckFlight? {
+        fish.pointerRun = nil
         guard !paused, frame.width >= 260 * s, frame.height >= 200 * s else {
             if scene != nil { cancel() }
             previous = nil
@@ -280,6 +336,7 @@ final class Mischief: NSObject {
                 $0.available(
                     duck: showDuck && duck.trick != .nap, cats: showCats && !wander.sleeping,
                     fish: showFish && !fish.resting, her: showHer && !partner.sleeping)
+                    && ($0 != .bite || automaticBites)
                     && (!$0.takesPointer || frame.contains(pointer))
                     && (!$0.kittenGame || (!duck.chasing && (!showHer || !partner.sleeping)))
             }
@@ -299,10 +356,19 @@ final class Mischief: NSObject {
             waitingForDuck = nil
             guard kind.available(duck: showDuck, cats: showCats, fish: showFish, her: showHer) else { return nil }
             let run = Scene(kind, now, frame, s)
+            run.initialPointer = pointer
             scene = run
             last = kind
             next = now + Double.random(in: 95...200)
             switch kind {
+            case .finnegan:
+                let x = min(frame.maxX - 20 * s, max(frame.minX + 20 * s, pointer.x))
+                let y = min(frame.maxY - 63 * s, max(frame.minY + 63 * s, pointer.y))
+                let p = CGPoint(x: x, y: y)
+                run.direction = p.x < frame.midX ? -1 : 1
+                run.anchor = p
+                run.swim = Getaway(frame: frame, scale: s)
+                if real && !Self.recentInput && pointer == p { run.cursor = PointerCarry(expected: p) }
             case .heist:
                 let p = frame.contains(pointer) ? pointer : CGPoint(x: frame.midX, y: frame.midY)
                 let route = Errand(now: now, frame: frame, scale: s, pointer: p, bite: nil)
@@ -331,12 +397,32 @@ final class Mischief: NSObject {
             }
         }
         guard let run = scene else { return nil }
-        guard run.frame == frame, run.scale == s, now - run.start < (run.game == nil ? 11 : 22),
+        let pointerTime = run.taken.map { now - $0 } ?? 0
+        let lifetime: Double = run.game != nil ? 52 : run.taken == nil ? 24 : run.kind == .bite ? .infinity : 47
+        guard run.frame == frame, run.scale == s, now - run.start < lifetime,
+            run.cursor == nil || pointerTime < 20,
             run.kind.available(duck: showDuck, cats: showCats, fish: showFish, her: showHer),
             run.cursor.map({ !busy && $0.stillIdle(pointer) }) ?? true
         else {
             cancel()
             return nil
+        }
+        if run.cursor == nil, run.taken != nil, run.returning == nil {
+            if hypot(pointer.x - run.initialPointer.x, pointer.y - run.initialPointer.y) > 9 * s {
+                run.pursuing = true
+            }
+            let close = [run.catchPoint, run.cargo].compactMap { $0 }.contains {
+                hypot(pointer.x - $0.x, pointer.y - $0.y) < (run.kind == .bite ? 63 : 45) * s
+            }
+            if run.pursuing && pointerTime >= 1.5 && close {
+                if run.kind == .bite { run.returning = now }
+                else { cancel(); return nil }
+            }
+        }
+        if run.kind == .finnegan, let p = run.anchor {
+            let goal = run.taken == nil ? p : run.swim?.steer(
+                pointerTime, from: fish.center, pursuer: run.pursuing ? pointer : nil) ?? p
+            fish.pointerRun = (goal, run.direction, run.taken != nil, run.swim?.taunting == true)
         }
         if run.game != nil {
             if busy || run.game?.finished == true {
@@ -346,7 +432,7 @@ final class Mischief: NSObject {
             run.plans = run.game?.plan(now: now, him: &wander, her: &partner)
         }
         if run.kind == .bite { checkEdge(run, now: now, top: top, feet: run.anchor ?? duck.feet) }
-        return run.errand?.steer(now: now, duck: duck)
+        return run.errand?.steer(now: now, duck: duck, pursuer: run.pursuing ? pointer : nil)
     }
 
     private func show(_ art: PrankArt, at p: CGPoint, age: Double, side: CGFloat = 1) {
@@ -363,6 +449,7 @@ final class Mischief: NSObject {
         used += 1
         guard let view = panel.contentView as? PrankView else { return }
         if rect != panel.frame { panel.setFrame(rect, display: false) }
+        view.piece = (art == .bite || art == .chip) ? run.piece : nil
         view.art = art
         view.scale = run.scale
         view.age = age
@@ -375,8 +462,12 @@ final class Mischief: NSObject {
         #endif
     }
 
-    private func carryPointer(_ run: Scene, to point: CGPoint, top: CGFloat) {
+    private func carryPointer(_ run: Scene, to target: CGPoint, top: CGFloat) {
         guard var carry = run.cursor else { return }
+        let dx = target.x - carry.expected.x, dy = target.y - carry.expected.y
+        let descending = run.game?.phase == .pounce && dy < 0 && abs(dx) < 17
+        let k = min(1, (descending ? 71 : 17) / max(1, hypot(dx, dy)))
+        let point = CGPoint(x: carry.expected.x + dx * k, y: carry.expected.y + dy * k)
         #if WINDOWS_PORT
         let moved = carry.move(to: point, in: run.frame, live: pointer, busy: Self.inputBusy,
                                descending: run.game?.phase == .pounce) {
@@ -397,6 +488,85 @@ final class Mischief: NSObject {
         #endif
     }
 
+    private func carry(_ run: Scene, point: CGPoint, now: Double, top: CGFloat) {
+        if run.taken == nil { run.taken = now }
+        let t = now - (run.taken ?? now)
+        run.cargo = point
+        if run.cursor != nil {
+            carryPointer(run, to: point, top: top)
+        } else if t < 21 {
+            show(.pointer, at: point, age: max(0, t - 20), side: run.direction)
+        } else { cancel() }
+    }
+
+    #if !WINDOWS_PORT
+    @available(macOS, introduced: 13, deprecated: 14, obsoleted: 14)
+    private static func legacyPiece(_ crop: CGRect, window id: CGWindowID) -> CGImage? {
+        CGWindowListCreateImage(crop, .optionIncludingWindow, id, [.boundsIgnoreFraming, .bestResolution])
+    }
+
+    private static func capture(_ crop: CGRect, window id: CGWindowID) async throws -> CGImage? {
+        guard CGPreflightScreenCaptureAccess() else { return nil }
+        if #available(macOS 14, *) {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            guard let window = content.windows.first(where: { $0.windowID == id }),
+                  window.frame.contains(crop),
+                  let screen = content.displays.first(where: { $0.frame.contains(crop) }) else { return nil }
+            let filter = SCContentFilter(display: screen, including: [window])
+            let options = SCStreamConfiguration()
+            options.sourceRect = crop.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+            options.width = Int(ceil(crop.width * 2))
+            options.height = Int(ceil(crop.height * 2))
+            options.showsCursor = false
+            return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: options)
+        } else {
+            return legacyPiece(crop, window: id)
+        }
+    }
+    #endif
+
+    private func windowChase(_ run: Scene, edge: WindowBite, bill: CGPoint, feet: CGPoint,
+                             now: Double, top: CGFloat) {
+        let s = run.scale
+        if run.taken == nil {
+            #if !WINDOWS_PORT
+            if run.piece == nil {
+                guard !run.capturing else { return }
+                run.capturing = true
+                let r = edge.crop(s)
+                let crop = CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
+                Task { [weak self, weak run] in
+                    let image = try? await Self.capture(crop, window: edge.id)
+                    guard let self, let run, self.scene === run else { return }
+                    guard let image, image.width > 1, image.height > 1 else { self.cancel(); return }
+                    run.piece = image
+                }
+                return
+            }
+            #endif
+            run.taken = now
+        }
+        let original = edge.crop(s)
+        let home = CGPoint(x: original.midX, y: original.midY)
+        let center: CGPoint
+        if let start = run.returning, let from = run.cargo {
+            let u = (now - start) / 0.56
+            if u >= 1 { cancel(); return }
+            let k = CGFloat(u * u * (3 - 2 * u))
+            center = CGPoint(x: from.x + k * (home.x - from.x), y: from.y + k * (home.y - from.y))
+        } else {
+            let k = CGFloat(ease(Float((now - (run.taken ?? now)) / 0.36)))
+            let x = bill.x + (bill.x - feet.x) * 1.19
+            let dest = min(run.frame.maxX - 56 * s, max(run.frame.minX + 56 * s, x))
+            let y = min(run.frame.maxY - 72 * s, max(run.frame.minY + 72 * s, bill.y - 16 * s))
+            center = CGPoint(x: home.x + k * (dest - home.x), y: home.y + k * (y - home.y))
+            run.cargo = center
+        }
+        show(.bite, at: edge.point, age: 0, side: edge.inward)
+        let origin = CGPoint(x: center.x - edge.inward * 56 * s, y: center.y)
+        show(.chip, at: origin, age: 0, side: edge.inward)
+    }
+
     func render(now: Double, top: CGFloat, duck: Ducky, fish: Finnegan, his: Motion, hers: Motion) {
         guard let run = scene else { return }
         #if !WINDOWS_PORT
@@ -408,44 +578,32 @@ final class Mischief: NSObject {
         switch run.kind {
         case .caldas, .amelia, .chase:
             guard let point = run.game?.arrow(him: his, her: hers), let game = run.game else { return }
-            if let carry = run.cursor {
+            if game.caught && run.taken == nil { run.taken = now }
+            run.catchPoint = point
+            if run.cursor != nil {
                 guard game.caught else { return }
-                // On a long descent the jaw can travel farther than one safe cursor step.
-                let dx = point.x - carry.expected.x
-                let dy = point.y - carry.expected.y
-                let step: CGFloat = game.phase == .pounce && dy < 0 && abs(dx) < 17 ? 71 : 17
-                let k = min(1, step / max(1, hypot(dx, dy)))
-                let next = CGPoint(x: carry.expected.x + k * dx, y: carry.expected.y + k * dy)
-                carryPointer(run, to: next, top: top)
-                if game.dropped != nil && k == 1 { cancel() }
+                carryPointer(run, to: point, top: top)
+                if game.dropped != nil { cancel() }
             } else {
                 let fade = game.phase == .drop ? max(0, game.elapsed - 0.16) : 0
                 show(.pointer, at: point, age: fade, side: game.direction)
             }
+        case .finnegan:
+            guard let p = run.anchor else { return }
+            let mouth = CGPoint(x: fish.center.x + CGFloat(fish.pose.snout.x) * s,
+                                y: fish.center.y + CGFloat(fish.pose.snout.y) * s)
+            guard run.taken != nil || hypot(mouth.x - p.x, mouth.y - p.y) <= 10 * s else { return }
+            run.catchPoint = fish.center
+            carry(run, point: mouth, now: now, top: top)
         case .heist, .bite:
             guard let route = run.errand, let contact = route.contact, now >= contact else { return }
-            let t = now - contact
             let bill = route.bill(duck.feet)
+            run.catchPoint = CGPoint(x: duck.feet.x, y: duck.feet.y + 53 * s)
             if let bite = route.bite {
-                if t >= 3 {
-                    cancel()
-                    return
-                }
-                show(.bite, at: bite.point, age: t, side: bite.inward)
-                if t < 0.65 { show(.chip, at: bill, age: t, side: route.facing) }
-            } else if run.cursor != nil {
-                if t >= 1.5 {
-                    cancel()
-                    return
-                }
-                carryPointer(run, to: bill, top: top)
+                windowChase(run, edge: bite, bill: bill, feet: duck.feet, now: now, top: top)
             } else {
-                if t >= 2.6 {
-                    cancel()
-                    return
-                }
-                if t >= 1.5 && run.anchor == nil { run.anchor = bill }
-                show(.pointer, at: run.anchor ?? bill, age: max(0, t - 1.5), side: route.facing)
+                run.direction = route.facing
+                carry(run, point: bill, now: now, top: top)
             }
         case .sneeze:
             if age >= 2.4 {

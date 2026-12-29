@@ -79,9 +79,12 @@ struct Finnegan {
     private var heardAntic: UInt?
     private var watchedToy: UInt?
     private var previousPointer = XY.zero
-    var resting: Bool { activity == .rest || activity == .doze }
+    var pointerRun: (goal: CGPoint, side: CGFloat, holding: Bool, teasing: Bool)?
+    private var onRun = false
+    private var nextBubble: Float = 0
+    var resting: Bool { pointerRun == nil && (activity == .rest || activity == .doze) }
     var settled: Bool { resting && length(velocity) < 12 && abs(angular) < 0.15 }
-    var courting: Bool { activity.courting }
+    var courting: Bool { pointerRun != nil || activity.courting }
     mutating func request(_ choice: Activity) { command = choice }
 
     // A game is a short sequence of goals. Only the current game owns a target.
@@ -278,8 +281,37 @@ struct Finnegan {
         let scene = Scene(bounds: bounds, low: low, high: high, cursor: cursor, feet: feet, other: other,
                           duck: partner, echo: friend != nil, nose: nose, near: near, toy: toy, nap: nap,
                           followPointer: followPointer)
-        decide(scene, cat: cat, threat: threat, dt: dt)
-        let plan = perform(scene, cat: cat, companion: companion, dt: dt)
+        let plan: Plan
+        if let run = pointerRun {
+            if !onRun {
+                begin(.cruise, bounds: bounds, cursor: cursor, owner: feet)
+                nextBubble = 0
+                onRun = true
+            }
+            let point = local(run.goal)
+            let hold = run.holding
+            let tease = run.teasing
+            let close = length(nose - point) < 65
+            let ripple = sin(10 * pose.time)
+            nextBubble -= dt
+            if hold && nextBubble <= 0 {
+                water.blow(nose, radius: tease ? 6.2 : 3.5)
+                nextBubble = tease ? 0.25 : 1.34
+            }
+            plan = Plan(goal: hold ? point : point - XY(63.5 * Float(run.side), 0),
+                        speed: max(290, bounds.x / 4), face: hold ? nil : point.x,
+                        front: tease ? 0.66 : 0, fan: tease ? 1 : hold ? 0.52 : 0.18,
+                        wiggleTail: tease ? 0.74 : 0.19,
+                        mouth: hold ? 0.26 + 0.09 * ripple : close ? 0.83 : 0.07,
+                        nod: tease ? 0.16 * ripple : 0, pitch: hold ? nil : -0.39)
+        } else {
+            if onRun {
+                begin(.cruise, bounds: bounds, cursor: cursor, owner: feet)
+                onRun = false
+            }
+            decide(scene, cat: cat, threat: threat, dt: dt)
+            plan = perform(scene, cat: cat, companion: companion, dt: dt)
+        }
         swim(plan, in: scene, now: now, dt: dt)
         let relative = position - feet
         guard cat != nil, length(relative) < 270 && !nap else { return nil }
@@ -679,7 +711,7 @@ struct Finnegan {
         let t = pose.time
         let gap = scene.inside(goal) - position
         let distance = length(gap)
-        let dx = (face ?? (position.x + gap.x)) - position.x
+        let dx = (distance > 96 && pointerRun != nil ? goal.x : face ?? goal.x) - position.x
         if abs(dx) > 22 { heading = dx > 0 ? -.pi : 0 }
         let dart = activity == .flee
         let still = resting && distance < 24

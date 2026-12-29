@@ -193,9 +193,9 @@ struct Wander {
     }
 
     // A pointer pounce lands back on the same spot, even if the game ends midair.
-    mutating func pounce(height: CGFloat) {
+    mutating func pounce(height: CGFloat, toward x: CGFloat? = nil) {
         guard !inFlight, support.isFloor else { return }
-        jump(to: floor, x: feet.x, crest: height)
+        jump(to: floor, x: x ?? feet.x, crest: height)
     }
 
     private mutating func jump(to ledge: Perch, x: CGFloat, falling: Bool = false, crest: CGFloat? = nil) {

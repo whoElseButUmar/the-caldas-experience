@@ -122,7 +122,7 @@ private final class Live {
         pranks.effects.removeAll(keepingCapacity:true)
         pranks.warp = nil
         pranks.pointer = pt
-        pranks.settings(auto:flags & 1 != 0, carry:flags & 2 != 0)
+        pranks.settings(auto:flags & 1 != 0, carry:flags & 2 != 0, bites:flags & 32 != 0)
         Mischief.inputBusy = buttons & 39 != 0
         Mischief.recentInput = buttons & 64 != 0
         if buttons & 128 != 0 { pranks.cancel() }
@@ -382,6 +382,7 @@ public func petCall(_ op: Int32, _ index: Int32, _ arg: Int32, _ dst: UnsafeMuta
             let e = live.pranks.effects[i-live.marks.count]
             row[0] = Double(e.0.rawValue + 6)
             row[1] = e.1.x; row[2] = e.1.y; row[3] = e.2; row[4] = e.3
+            if e.0 == .bite || e.0 == .chip { row[5] = Double(live.pranks.biteID ?? 0) }
         }
         return emit(row)
     case 7: return emit(Array(Voice.allCases[i].wave()))

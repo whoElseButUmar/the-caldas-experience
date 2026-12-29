@@ -20,6 +20,10 @@ struct KittenHeist {
     private(set) var elapsed = 0.0
     private(set) var caught = false
     private(set) var dropped: CGPoint?
+    private let crest: CGFloat
+    private var vaulted = false
+    private var lap = 0
+    private var returning: Bool { phase == .run && lap == 1 }
     private var lift: CGFloat = 0
     private var settled: Double?
     var finished: Bool { phase == .done }
@@ -46,8 +50,9 @@ struct KittenHeist {
         let runway = min(chase ? 145 : 96, max(0, width - margin))
         let offset = min(width - runway, max(margin, (pointer.x - start) * d / s - 62 * size))
         pickup = start + d * offset * s
-        outward = ground.clamp(pickup + d * s * (chase ? 238 : 162))
-        home = ground.clamp(outward - d * s * 387)
+        outward = d > 0 ? ground.right : ground.left
+        home = start + (chase ? 0 : d * margin * s)
+        crest = max(0, frame.height - 154 * s)
         height = min(
             max(0, frame.maxY - ground.y - 134 * s),
             max(0, pointer.y - ground.y - 71 * s * size))
@@ -57,6 +62,7 @@ struct KittenHeist {
     }
 
     private mutating func begin(_ next: Phase, now: Double) {
+        vaulted = false
         phase = next
         since = now
         elapsed = 0
@@ -83,6 +89,19 @@ struct KittenHeist {
         let gap = (x - y) * d / s
         let grounded = !lead.inFlight && !lead.onWindow
         let bothReady = grounded && (!pair || (!other.inFlight && !other.onWindow))
+        if (phase == .run || phase == .escape) && elapsed > 0.22 && !vaulted && bothReady {
+            let second = phase == .escape
+            let from = second ? y : x
+            let to = second || returning ? home : outward
+            let distance = abs(to - from)
+            if distance > 101 * s && crest > 36 * s {
+                let rise = crest * (returning || second ? 0.78 : 0.55)
+                let landing = from + (to - from) * min(0.88, 448 * s / distance)
+                if firstHer != second { her.pounce(height: rise, toward: landing) }
+                else { him.pounce(height: rise, toward: landing) }
+                vaulted = true
+            }
+        }
         switch phase {
         case .approach:
             let close = abs(x - pickup) < 1.5 * s && (!pair || abs(gap - 146) < 3)
@@ -103,8 +122,14 @@ struct KittenHeist {
             if lift >= 0.98 || (previous > 0 && lift < previous) || grounded { caught = true }
             if grounded { begin(.run, now: now) }
         case .run:
-            if abs(x - outward) < 2 * s && (!chase || gap < 195) {
-                begin(chase ? .faceOff : .drop, now: now)
+            if ready(bothReady && abs(x - (returning ? home : outward)) < 2 * s
+                     && (!chase || gap < 195), now: now, delay: 0.42) {
+                if !chase && lap < 2 {
+                    lap += 1
+                    begin(.run, now: now)
+                } else {
+                    begin(chase ? .faceOff : .drop, now: now)
+                }
             }
         case .faceOff:
             if ready(bothReady && abs(gap - 138) < 3, now: now, delay: 0.78) {
@@ -113,7 +138,7 @@ struct KittenHeist {
         case .steal:
             if elapsed > 0.52 { begin(.escape, now: now) }
         case .escape:
-            if abs(y - home) < 2 * s && gap < 195 { begin(.drop, now: now) }
+            if bothReady && abs(y - home) < 2 * s && gap < 195 { begin(.drop, now: now) }
         case .drop:
             if elapsed > 1.24 { begin(.done, now: now) }
         case .done: break
@@ -135,7 +160,12 @@ struct KittenHeist {
                 }
             }
         case .run, .faceOff, .steal:
-            a = outward
+            a = returning ? home : outward
+            if returning { facing = -d }
+            if pair && !chase {
+                b = home - d * 146 * s
+                if !returning { b = d * min(d * b, d * x - 136 * s) }
+            }
             if chase {
                 let space: CGFloat = phase == .run ? 179 : 138
                 b = phase == .run && (elapsed < 0.18 || gap <= space) ? y : x - d * space * s
@@ -176,7 +206,7 @@ struct KittenHeist {
             let still = 1 - ease(p.run / 0.24)
             if phase != .pounce || !first {
                 let reversed =
-                    phase == .escape || (phase == .drop && chase)
+                    phase == .escape || (first && returning) || (phase == .drop && chase)
                     || (first && (phase == .faceOff || phase == .steal))
                 let side = reversed ? -d : d
                 p.yaw += (side * 1.41 - p.yaw) * still
@@ -222,7 +252,12 @@ struct KittenHeist {
                     p.pitch = 0.44 * window(t, 0, 1.2, 0.34)
                     p.duck = window(t, 0, 1.1, 0.32) * 0.58
                 }
-            case .run, .escape, .done: break
+            case .run, .escape:
+                if her == belongsToHer {
+                    p.tilt += 0.24 * still * sin(6 * t)
+                    p.ear += 0.21 * still
+                }
+            case .done: break
             }
         }
     }

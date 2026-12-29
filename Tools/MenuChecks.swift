@@ -51,11 +51,11 @@ import AppKit
         precondition(tricks.item(withTitle: "Allow Moving My Pointer")?.state == .off)
         precondition(tricks.item(withTitle: "Automatic Mischief")?.state == .on)
         guard let players = tricks.item(withTitle: "Steal a Pointer Copy")?.submenu else { fatalError() }
-        precondition(players.items.map(\.title) == ["Ducky", "Caldas", "Amélia", "Kitten Chase"])
+        precondition(players.items.map(\.title) == ["Ducky", "Caldas", "Amélia", "Kitten Chase", "Finnegan"])
         // Exercise the actual menu targets without waiting on the user's live
         // desktop between selecting a player and inspecting the first frame.
         for title in [
-            "Ducky", "Caldas", "Amélia", "Kitten Chase", "Sneeze Out Pointers",
+            "Ducky", "Caldas", "Amélia", "Kitten Chase", "Finnegan", "Sneeze Out Pointers",
             "Blow a Pointer Bubble", "Leave Inky Paw Prints",
         ] {
             let group = players.item(withTitle: title) != nil ? players : tricks
@@ -91,6 +91,8 @@ import AppKit
                     duck.step(
                         now: time, frame: frame, scale: 1, pointer: pointer, touched: false, caldas: nil,
                         amelia: nil, fish: nil, canChase: false, reduced: false, errand: route)
+                } else if title == "Finnegan" {
+                    _ = fish.step(now: time, frame: frame, scale: 1, pointer: pointer, cat: nil, reduced: false)
                 } else if group === players {
                     guard let game = controller.game else { fatalError("Missed selection: \(title)") }
                     precondition(game.chase == (title == "Kitten Chase"))

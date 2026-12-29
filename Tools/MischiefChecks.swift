@@ -21,7 +21,7 @@ import AppKit
                         let sign: CGFloat = reversed ? -1 : 1
                         var previous = game.arrow
                         var grabbedAt: CGPoint?
-                        while !game.game.finished && game.now < 22 {
+                        while !game.game.finished && game.now < 46 {
                             game.step(1 / rate)
                             let phase = game.game.phase
                             if mode != 4 {

@@ -35,15 +35,27 @@ enum DuckTrick: String, CaseIterable {
     case snuggle = "Nap by a Kitten"
     case echo = "Copy Finnegan’s Fins"
 
-    var kittenGame: Bool { [.kittens, .line, .bow, .snuggle].contains(self) }
-    var fishGame: Bool { self == .fish || self == .echo }
+    case dash = "Fake a Nap and Bolt"
+    case tantrum = "Throw a Tiny Tantrum"
+    case victory = "Take a Victory Lap"
+    case dive = "Dive Bomb the Dock"
+    case swoop = "Buzz the Pointer"
+    case freeze = "Play Statues"
+    case toll = "Demand a Pointer Toll"
+    case hurdles = "Leapfrog the Kittens"
+    case tag = "Tag a Kitten and Run"
+    case race = "Race Finnegan"
+    case splash = "Dodge Finnegan’s Bubbles"
+
+    var kittenGame: Bool { [.kittens, .line, .bow, .snuggle, .hurdles, .tag].contains(self) }
+    var fishGame: Bool { [.fish, .echo, .race, .splash].contains(self) }
 
     var group: String? {
         switch self {
         case .shake, .peck, .sneeze, .stretch, .balance, .preen, .yawn: return "Little Habits"
-        case .stroke, .tickle, .nibble, .sneak, .imprint, .peek: return "Play with the Pointer"
-        case .hop, .dance, .stamp, .zoom, .twirl, .pea, .ball: return "Games and Tricks"
-        case .line, .bow, .snuggle, .echo: return "With Friends"
+        case .stroke, .tickle, .nibble, .sneak, .imprint, .peek, .swoop, .freeze, .toll: return "Play with the Pointer"
+        case .hop, .dance, .stamp, .zoom, .twirl, .pea, .ball, .dash, .tantrum, .victory, .dive: return "Games and Tricks"
+        case .line, .bow, .snuggle, .echo, .tag, .hurdles, .race, .splash: return "With Friends"
         default: return nil
         }
     }
@@ -97,14 +109,14 @@ struct Ducky {
     var brisk: Bool { (last ?? 0) < briskUntil }
 
     var chasing: Bool { trick.kittenGame && age >= 0 && age < duration - 0.6 }
-    var playingWithFish: Bool { trick == .echo && age >= 0 && age < duration - 0.5 }
+    var playingWithFish: Bool { (trick == .echo || trick == .splash) && age >= 0 && age < duration - 0.5 }
     var greeting: CGFloat {
         guard chasing, trick == .bow || trick == .snuggle else { return 0 }
         return CGFloat(window(age, 0, duration - 0.6, 0.48))
     }
     var sayingHello: Bool { trick == .bow }
     private(set) var quacking = false
-    var swimmingAfterFish: Bool { trick == .fish && age >= 0 && age < duration - 0.6 }
+    var swimmingAfterFish: Bool { (trick == .fish || trick == .race) && age >= 0 && age < duration - 0.6 }
     var quiet: Bool {
         (trick == .nap || trick == .snuggle && pose.crouch > 0.96)
             && age > 1 && age < duration - 1 && height < 1 && abs(velocity) < 1
@@ -141,6 +153,10 @@ struct Ducky {
         case .tickle, .stroke, .sneeze: duration = 2.83
         case .nibble, .echo, .bow: duration = 6.2
         case .imprint, .snuggle: duration = 12
+        case .dash, .tantrum, .victory, .dive, .swoop, .freeze, .toll, .hurdles, .tag, .race, .splash:
+            chaseSide = towardsRight ? 1 : -1
+            destination = end
+            duration = next == .tantrum ? 4.1 : next == .dash ? 6.8 : next == .victory ? 14 : 10.6
         case .line, .zoom:
             chaseSide = towardsRight ? 1 : -1
             destination = end
@@ -205,12 +221,13 @@ struct Ducky {
             return
         }
         age += h
+        if onErrand { age = min(age, 1.5) }
         cooldown -= h
         blinkIn -= h
         if blinkIn < -0.19 { blinkIn = Float.random(in: 1.6...4.8) }
         curiousIn -= h
         let relative = CGPoint(x: (pointer.x - feet.x) / s, y: (pointer.y - feet.y) / s)
-        let near = hypot(relative.x, relative.y - 48) < 48
+        let near = !onErrand && hypot(relative.x, relative.y - 48) < 48
         let zone = relative.y > 71 ? 1 : relative.y > 45 ? 2 : 3
         let travelSinceLast = pointerLast.map { hypot(pointer.x - $0.x, pointer.y - $0.y) / s } ?? 0
         pointerLast = pointer
@@ -229,18 +246,18 @@ struct Ducky {
         } else if age >= duration {
             var choices: [DuckTrick] = [
                 .waddle, .waddle, .squeak, .preen, .hop, .dance, .nap, .shake, .peck, .stretch, .sneeze,
-                .balance, .twirl, .stamp, .yawn, .pea, .ball, .zoom,
+                .balance, .twirl, .stamp, .yawn, .pea, .ball, .zoom, .dash, .tantrum, .victory, .dive,
             ]
-            if frame.contains(pointer) { choices += [.sneak, .peek, .imprint] }
+            if frame.contains(pointer) { choices += [.sneak, .peek, .imprint, .freeze, .toll, .swoop] }
             if near { choices += [.nibble, .squeak] }
             if trick == .yawn { choices += [.nap, .nap, .nap, .nap] }
             if kittenSleeping && !kittens.isEmpty { choices += [.nap, .preen, .yawn] }
             if cooldown <= 0 {
                 choices.append(.parade)
                 if canChase && !kittens.isEmpty {
-                    choices += kittenSleeping ? [.snuggle, .snuggle] : [.kittens, .kittens, .line, .bow, .snuggle]
+                    choices += kittenSleeping ? [.snuggle, .snuggle] : [.kittens, .kittens, .line, .bow, .snuggle, .hurdles, .tag]
                 }
-                if fish != nil { choices += [.fish, .echo] }
+                if fish != nil { choices += [.fish, .echo, .splash, .race] }
             }
             choices.removeAll { recent.contains($0) }
             begin(choices.randomElement() ?? .waddle, left: left, right: right, manual: false)
@@ -250,7 +267,7 @@ struct Ducky {
             begin(.squeak, left: left, right: right, manual: false)
         }
         let t = max(0, age)
-        let active = window(t, 0, duration, 0.44)
+        let active: Float = onErrand ? 1 : window(t, 0, duration, 0.44)
         var goal = feet.x
         var altitude: CGFloat = 0
         var speed: CGFloat = 0
@@ -477,6 +494,111 @@ struct Ducky {
             pitch -= 0.37 * roll
             jump = 14 * window(t, 3.37, 3.98, 0.29)
             flap = jump / 24
+        case .dash:
+            let fake = window(t, 0, 2.4, 0.46)
+            crouch = 0.83 * fake
+            eyes = fake * (1 - 0.85 * syllable(1.33, 0.18, 0.27))
+            tilt = 0.44 * fake
+            speed = 273 * CGFloat(ease((t - 2.21) / 0.22))
+            goal = destination
+            jump = 36 * syllable(2.24, 0.32, 0.41)
+            bill = syllable(2.35, 0.08, 0.42)
+            flap = 0.7 * window(t, 2.27, 4.12, 0.4)
+        case .tantrum:
+            let stomp = window(t, 0.83, 2.77, 0.26)
+            let beat = sin((t - 0.83) * 12)
+            balance = stomp * beat
+            jump = 9 * stomp * abs(beat)
+            flap = stomp * (0.69 + 0.29 * bob)
+            bill = quack + stomp * (0.5 + 0.35 * beat)
+            fluff = 0.82 * active
+            crouch = 0.81 * window(t, 2.72, 4, 0.28)
+            tilt = 0.42 * crouch
+            eyes = crouch
+        case .victory, .dive:
+            let lap = trick == .victory
+            let cycle = t / (lap ? 6.7 : 4.9)
+            let turn = CGFloat(cos(cycle * .pi))
+            goal = frame.midX + (right - left) * 0.48 * chaseSide * turn
+            speed = lap ? 258 : 208
+            let wave = lap ? 0.48 + 0.4 * sin(2 * .pi * cycle) : window(cycle.truncatingRemainder(dividingBy: 1), 0, 0.74, 0.24)
+            altitude = max(0, frame.height / s - 131) * CGFloat(wave)
+            tilt = 0.34 * Float(chaseSide * turn)
+            spread = 0.74
+            pitch = limit(Float(altitude - height) / 240, -0.57, 0.42)
+            bill = lap ? quack : 0.75 * max(0, -pitch)
+        case .swoop, .toll, .freeze:
+            let side: CGFloat = relative.x < 0 ? -1 : 1
+            let close = hypot(relative.x, relative.y - 55) < 144
+            goal = pointer.x - side * 58 * s
+            altitude = max(0, (pointer.y - ground) / s - 55)
+            speed = 188
+            if trick == .swoop {
+                let flyBy = sin(1.75 * t)
+                goal = pointer.x + 194 * s * CGFloat(flyBy)
+                altitude += CGFloat(83 * abs(flyBy))
+                tilt = -0.31 * flyBy
+                bill = 0.7 * max(0, 1 - abs(flyBy) * 4)
+                speed = 273
+            } else if trick == .freeze {
+                if travelSinceLast > 2 { curiousIn = 0.62 }
+                let caught = ease(curiousIn * 4)
+                speed *= CGFloat(1 - caught)
+                if caught > 0.5 { altitude = height }
+                spread = 0.92 * caught
+                eyes = caught * (0.58 + 0.41 * bob)
+                tilt = 0.37 * caught
+                crouch = 0.49 * (1 - caught)
+            } else {
+                let demand = max(0, sin(t * 4.6))
+                reach = close ? demand : 0
+                flap = close ? 0.83 : 0.2
+                bill = close ? 0.91 * demand : quack
+                pitch = -0.36 * reach
+                tilt = 0.29 * sin(t * 3)
+            }
+        case .hurdles, .tag:
+            let tag = trick == .tag
+            let bolt = tag && t > 4.2
+            if let friend = kittens.min(by: { abs($0.x - feet.x) < abs($1.x - feet.x) }) {
+                watch = friend
+                let gap = abs(friend.x - feet.x) / s
+                if tag && !bolt {
+                    goal = friend.x + (feet.x < friend.x ? -129 : 129) * s
+                    speed = 183
+                    reach = gap < 154 ? 0.87 * max(0, bob) : 0
+                    bill = reach
+                    pitch = -0.22 * reach
+                    crouch = 0.42
+                } else {
+                    if bolt && !liningUp {
+                        chaseSide = feet.x < friend.x ? -1 : 1
+                        liningUp = true
+                    }
+                    if feet.x < left + 9 * s { chaseSide = 1 }
+                    if feet.x > right - 9 * s { chaseSide = -1 }
+                    goal = chaseSide > 0 ? right : left
+                    altitude = max(0, (friend.y - ground) / s + 193) * max(0, min(1, (286 - gap) / 122))
+                    speed = 256
+                    glance = -Float(chaseSide) * 0.74
+                    flap = altitude > 0 ? 0.84 : 0.24
+                    bill = 0.72 * syllable(4.28, 0.1, 0.42)
+                }
+            }
+        case .race, .splash:
+            if let fish {
+                watch = fish
+                let race = trick == .race
+                let dodge = Float(sin(t * 3.5))
+                goal = fish.x + s * (race ? chaseSide * 166 : CGFloat(dodge) * 101)
+                altitude = max(0, (fish.y - ground) / s - (race ? 151 : 206 - 51 * CGFloat(finSpread)))
+                speed = race ? 273 : 201
+                tilt = race ? 0.22 * bob : -0.41 * dodge
+                pitch = 0.36
+                flap = race ? 0.44 : finSpread
+                bill = race ? quack : max(0, dodge) * finSpread
+                eyes = race ? 0 : max(0, finSpread - 0.69) * 3
+            }
         case .line:
             let room = min((right - left) * 0.78, (kittens.count > 1 ? 444 : 246) * s)
             lineup = chaseSide > 0 ? left + room : right - room
@@ -605,14 +727,14 @@ struct Ducky {
         if space > (trick == .bow || trick == .snuggle ? 124 : 137) { passOver = false }
         if passOver {
             altitude = max(altitude, 153)
-            if !swimmingAfterFish && trick != .bow && trick != .snuggle {
+            if !swimmingAfterFish && trick != .hurdles && trick != .tag && trick != .bow && trick != .snuggle {
                 if heading > 0 && feet.x > right - 10 * s { heading = -1 }
                 if heading < 0 && feet.x < left + 10 * s { heading = 1 }
                 goal = feet.x + heading * 160 * s
                 speed = 187
             }
         }
-        let travel = CGFloat(window(t, blade ? 0.48 : 0.02, duration - 0.13, 0.39))
+        let travel: CGFloat = onErrand ? 1 : CGFloat(window(t, blade ? 0.48 : 0.02, duration - 0.13, 0.39))
         if !passOver { speed *= travel }
         let delta = (min(right, max(left, goal)) - feet.x) / s
         let desired = (delta < 0 ? -1.0 : 1.0) * min(speed, sqrt(2 * 554 * abs(delta)))
@@ -706,6 +828,16 @@ struct Ducky {
 
     func escape(for kitten: CGPoint, other: CGPoint?, floor: Perch) -> MeetingPoint? {
         guard chasing, age > 0.35 else { return nil }
+        if trick == .hurdles || trick == .tag {
+            let side: CGFloat = kitten.x < (other?.x ?? floor.right) ? -1 : 1
+            let center = (floor.left + floor.right) / 2
+            let watch: Float = feet.x > kitten.x ? 1 : -1
+            let base = other == nil ? center : center + side * min(172 * scale, (floor.right - floor.left) / 3)
+            let chase = trick == .tag && age > 4.55
+            let target = chase ? feet.x - 153 * scale * chaseSide : trick == .tag ? kitten.x : base
+            let lane = other == nil ? target : center + side * max(96 * scale, (target - center) * side)
+            return MeetingPoint(ledge: floor, x: floor.clamp(lane), speed: chase ? 229 : 112, facing: watch)
+        }
         if trick == .line {
             let behind = other.map { ($0.x - kitten.x) * chaseSide > 0 } ?? false
             let gap: CGFloat = behind ? 343 : 150

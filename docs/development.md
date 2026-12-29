@@ -31,7 +31,7 @@ The script compiles both architectures, renders the icon, enables App Sandbox fo
 
 | Command | What it does |
 | --- | --- |
-| `./check.sh` | Checks kitten handoffs, pointer flights and interruptions, click-through prank panels, 30 Ducky actions, planted feet, 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes, menu visibility, duplicate launches, update handoff and tail stability. Use a logged-in Mac desktop. |
+| `./check.sh` | Checks kitten handoffs, pointer flights and interruptions, click-through prank panels, 41 Ducky actions, planted feet, 39 shared kitten routines, fish encounters, window jumps, naps, motion, geometry, audio, gestures, panel lifetimes, menu visibility, duplicate launches, update handoff and tail stability. Use a logged-in Mac desktop. |
 | `./audit.sh` | Runs those checks under Address Sanitizer to catch invalid memory access. |
 | `./render-check.sh` | Checks framing, face and jaw movement, and pixel differences from full detail at each size. |
 | `./duck-review.sh` | Renders six poses per action to `.build/ducky-*.png` and checks sampled frames for clipping at the edges. |

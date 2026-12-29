@@ -11,7 +11,7 @@ struct Brushes {
 
 // Desktop marks live independently of the moving models. The shared Swift
 // cleanup code supplies the actual wiped segments, drop positions and tool.
-inline void effect(Overlay& panel,const double* a,POINT p,double scale) {
+inline void effect(Overlay& panel,const double* a,POINT p,double scale,Gdiplus::Bitmap* piece=nullptr) {
     using namespace Gdiplus;
     const int type=int(a[0]),clean=int(a[3]);
     const float t=float(a[3]),progress=float(a[4]),dir=float(a[8]);
@@ -93,28 +93,27 @@ inline void effect(Overlay& panel,const double* a,POINT p,double scale) {
         case 6:
             arrow(0,0,1,-progress*.29f*std::sin(12*t)*fade(0,.8f),fade(.65f,.45f));
             break;
-        case 7: {
-            float heal=fade(2.4f,.58f);
-            if (heal>0) {
-                PointF bite[]={{0,28},{9,28},{13,22},{12,16},{21,17},{27,9},{23,2},
-                               {31,-3},{25,-15},{16,-14},{16,-22},{8,-28},{0,-27}};
-                auto saved=g.Save();
-                g.ScaleTransform(progress*heal,std::sqrt(heal));
-                GraphicsPath path;
-                path.AddBeziers(bite,13);
-                LinearGradientBrush shade(PointF(0,28),PointF(0,-27),Color(0xff201b2a),Color(0xff665968));
-                Pen rim(Color(0xfffff8eb),3);
-                g.DrawPath(&rim,&path);
+        case 7: case 11: {
+            PointF curve[]={{0,72},{19,74},{32,70},{39,61},{57,67},{75,59},{79,47},
+                            {96,48},{107,34},{104,19},{115,9},{115,-8},{106,-18},
+                            {108,-33},{98,-47},{82,-47},{75,-61},{56,-68},{41,-62},
+                            {25,-73},{13,-70},{0,-72}};
+            for (auto& pt:curve) pt.X*=progress;
+            GraphicsPath path;
+            path.AddBeziers(curve,22);
+            path.CloseFigure();
+            if (type==7) {
+                LinearGradientBrush shade(PointF(0,72),PointF(0,-72),Color(0xff191522),Color(0xff3d3446));
                 g.FillPath(&shade,&path);
+            } else if (piece) {
+                auto saved=g.Save();
+                g.SetClip(&path);
+                g.ScaleTransform(1,-1);
+                g.DrawImage(piece,RectF(progress>0 ? 0.f:-112.f,-72.f,112.f,144.f));
                 g.Restore(saved);
             }
-            if (t<1.05f) for (int j=0;j<13;++j) {
-                float x=10+t*(std::sin(j*8.f)*64-14);
-                float y=std::cos(j*11.f)*17+(43+62*std::sin(j*3.7f))*t-137*t*t;
-                float size=1.1f+(j%4)*.65f;
-                auto a=alpha(fade(.58f,.47f));
-                oval(progress*x,y,size*1.1f,size*.625f,a|0xfffdf8,a|0xbda69d);
-            }
+            Pen rim(Color(0xaaffffff),1.8f);
+            g.DrawPath(&rim,&path);
             break;
         }
         case 8:
@@ -153,13 +152,6 @@ inline void effect(Overlay& panel,const double* a,POINT p,double scale) {
                 if (!j) arrow(x-.3f*radius,y+.5f*radius,radius/22,std::sin(age*5)*.42f,1);
             }
             break;
-        case 11: {
-            float radius=9*fade(.38f,.28f);
-            auto a=alpha(fade(.52f,.13f));
-            g.RotateTransform(progress*34.38f);
-            if (radius>0) oval(0,0,radius*.6f,radius,a|0xffffff,a|0xc3b9b3);
-            break;
-        }
         }
         if (type<6 && a[5]) {
             float x=float(a[6]),y=float(a[7]);

@@ -3,13 +3,63 @@ import Foundation
 // Exercise the same calls that the Win32 window thread makes, without a GPU.
 @main
 struct WindowsChecks {
+    // Run the live desktop controller with synthetic window geometry and a virtual cursor.
+    static func chases() {
+        for rate in [15, 30, 60] {
+            for kind in [Prank.bite, .heist, .finnegan] {
+                let game = Mischief()
+                let screen = CGRect(x: -1240, y: 33, width: 1220, height: 740)
+                var pointer = CGPoint(x: screen.midX, y: screen.midY)
+                var duck = Ducky(), fish = Finnegan(), a = Wander(), b = Wander()
+                let him = Motion(), her = Motion(amelia: true)
+                game.windows = [.init(id: 11, rect: screen.insetBy(dx: 205, dy: 56))]
+                game.settings(auto: false, carry: false)
+                game.request(kind, now: 0)
+                var first: Double?
+                var caught = false
+                var range = CGRect.null
+                for i in 0...(rate * 52) {
+                    let now = Double(i) / Double(rate)
+                    game.effects.removeAll(keepingCapacity: true)
+                    let path = game.step(now: now, frame: screen, scale: 1, top: 800, pointer: pointer,
+                        paused: false, free: true, showDuck: true, showCats: false, showHer: false,
+                        showFish: true, duck: &duck, fish: &fish, wander: &a, partner: &b)
+                    duck.step(now: now, frame: screen, scale: 1, pointer: pointer, touched: false,
+                              caldas: nil, amelia: nil, fish: nil, canChase: false, reduced: false, errand: path)
+                    _ = fish.step(now: now, frame: screen, scale: 1, pointer: pointer, cat: nil, reduced: false)
+                    game.render(now: now, top: 800, duck: duck, fish: fish, his: him, hers: her)
+                    precondition(game.warp == nil)
+                    guard let effect = game.effects.last else {
+                        if first != nil { break }
+                        continue
+                    }
+                    if first == nil { first = now }
+                    let bite = kind == .bite
+                    precondition(effect.0 == (bite ? .chip : .pointer))
+                    if bite { precondition(game.effects.count == 2 && game.biteID == 11) }
+                    var point = effect.1
+                    if bite { point.x += 56 * effect.3 }
+                    range = range.union(CGRect(origin: point, size: CGSize(width: 1, height: 1)))
+                    if now - first! > (bite ? 34 : 16) {
+                        caught = true
+                        pointer = point
+                    }
+                }
+                precondition(caught && game.effects.isEmpty, "Failed to catch \(kind) at \(rate) Hz")
+                precondition(range.width > 620 && range.height > 350, "Short chase \(kind) \(range)")
+            }
+        }
+        print("Caught Ducky and Finnegan across the desktop at 15, 30 and 60 Hz.")
+    }
+
     static func main() {
+        chases()
         var time = 0.0
         var frame = [Double](repeating: 0, count: 336)
         var uniforms = [Float](repeating: 0, count: 1024)
         var label = [UInt8](repeating: 0, count: 512)
         var frames = 0, shared = 0
-        let counts: [Int32] = [11, 11, 32, 32, 39, 30, 22, 8, 4, 4, 2]
+        let counts: [Int32] = [11, 11, 32, 32, 39, 41, 22, 9, 4, 4, 2]
         for (group, count) in counts.enumerated() {
             let id = Int32(group)
             precondition(petCall(4, id, -1, nil) == count)

@@ -19,7 +19,7 @@ constexpr wchar_t Name[] = L"The Caldas Experience";
 constexpr wchar_t ClassName[] = L"Caldas.DesktopPets.Main";
 constexpr wchar_t Prefs[] = L"Software\\The Caldas Experience";
 constexpr UINT Tray = WM_APP+1, Reopen = WM_APP+2;
-constexpr int All=1, Pause=2, MoveHere=3, Games=4, Real=5, Quit=7, Releases=8;
+constexpr int All=1, Pause=2, MoveHere=3, Games=4, Real=5, Bites=6, Quit=7, Releases=8;
 constexpr int Visible=10, Follow=20, Size=30, Play=100, Auto=40, Purr=41, Quack=42;
 constexpr const wchar_t* Names[] = {L"Caldas",L"Amélia",L"Ducky",L"Finnegan"};
 constexpr double Scales[] = {0.75,1.,1.35,1.7};
@@ -70,6 +70,47 @@ struct Desktop {
     updates::Controller updater;
     Renderer renderer;
     Overlay pets[4];
+    std::unique_ptr<Gdiplus::Bitmap> piece;
+
+    bool takeBite(HWND window,POINT edge,bool left) {
+        RECT bounds{},visible{};
+        DWORD affinity=0;
+        if (testing || !IsWindowVisible(window) || IsIconic(window) || !GetWindowRect(window,&bounds)
+            || FAILED(DwmGetWindowAttribute(window,DWMWA_EXTENDED_FRAME_BOUNDS,&visible,sizeof(visible)))
+            || (GetWindowDisplayAffinity(window,&affinity) && affinity!=WDA_NONE)) return false;
+        const int width=int(std::lround(112*scale)),height=int(std::lround(144*scale));
+        const int x=edge.x-(left ? 0:width), y=edge.y-height/2;
+        if (std::abs(edge.x-(left ? visible.left:visible.right))>1 || y<visible.top ||
+            y+height>visible.bottom || x<visible.left || x+width>visible.right) return false;
+        RECT patch{x,y,x+width,y+height};
+        for (HWND other=GetWindow(window,GW_HWNDPREV); other; other=GetWindow(other,GW_HWNDPREV)) {
+            DWORD pid=0,cloaked=0;
+            GetWindowThreadProcessId(other,&pid);
+            RECT r{},overlap{};
+            if (pid!=GetCurrentProcessId() && IsWindowVisible(other) && !IsIconic(other)
+                && GetWindowRect(other,&r) && IntersectRect(&overlap,&patch,&r)
+                && (FAILED(DwmGetWindowAttribute(other,DWMWA_CLOAKED,&cloaked,sizeof(cloaked))) || !cloaked))
+                return false;
+        }
+        auto image=std::make_unique<Gdiplus::Bitmap>(width,height,PixelFormat32bppRGB);
+        if (image->GetLastStatus()!=Gdiplus::Ok) return false;
+        Gdiplus::Graphics g(image.get());
+        HDC src=GetWindowDC(window);
+        if (!src) return false;
+        HDC dst=g.GetHDC();
+        const bool ok=dst && BitBlt(dst,0,0,width,height,src,x-bounds.left,y-bounds.top,SRCCOPY);
+        if (dst) g.ReleaseHDC(dst);
+        ReleaseDC(window,src);
+        if (!ok) return false;
+        piece=std::move(image);
+        return true;
+    }
+    void releaseBite() {
+        if (!piece) return;
+        piece.reset();
+        for (size_t i=0;i<fx.size();++i)
+            if (previousEffect[i][0]==11) fx[i].reset();
+    }
     std::array<std::unique_ptr<Overlay>,36> fx;
     std::array<std::array<double,12>,36> previousEffect{};
     std::array<std::vector<BYTE>,3> sounds;
@@ -101,7 +142,7 @@ struct Desktop {
             follow=readSetting(L"Follow",0)&15;
             flags=(readSetting(L"Mischief",1)?1:0) | (readSetting(L"RealPointer",0)==1 ? 2:0)
                   | (readSetting(L"Activities",1)?4:0) | (readSetting(L"CatSounds",0)?8:0)
-                  | (readSetting(L"DuckSounds",0)?16:0);
+                  | (readSetting(L"DuckSounds",0)?16:0) | (readSetting(L"WindowBites",0)==1 ? 32:0);
         }
         POINT cursor{};
         GetCursorPos(&cursor);
@@ -112,6 +153,7 @@ struct Desktop {
         saveSetting(L"Shown",shown);
         saveSetting(L"Follow",follow);
         saveSetting(L"Size",size);
+        saveSetting(L"WindowBites",(flags>>5)&1);
         saveSetting(L"Mischief",flags&1);
         saveSetting(L"RealPointer",(flags>>1)&1);
         saveSetting(L"Activities",(flags>>2)&1);
@@ -119,6 +161,7 @@ struct Desktop {
         saveSetting(L"DuckSounds",(flags>>4)&1);
     }
     void interrupt() {
+        releaseBite();
         moving=false;
         engine(Cancel,0,0,nullptr);
         PlaySoundW(nullptr,nullptr,0);
@@ -188,7 +231,7 @@ struct Desktop {
         if (!moving) lastCarry=now;
         POINT target=physical(frame[10],frame[11]),current{};
         LASTINPUTINFO last{sizeof(last),0};
-        if (!(flags&2) || inMenu || testing || reduced || now-lastCarry>3500 || buttons()!=0 ||
+        if (!(flags&2) || inMenu || testing || reduced || now-lastCarry>22000 || buttons()!=0 ||
             !PtInRect(&area,target) || !GetCursorPos(&current) || !GetLastInputInfo(&last) ||
             last.dwTime!=stamp || current.x!=pt.x || current.y!=pt.y ||
             !SetCursorPos(target.x,target.y)) {
@@ -230,15 +273,25 @@ struct Desktop {
             behind=out[14]!=0;
             SetWindowPos(pets[behind?0:1].hwnd,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
         }
+        bool biting=false;
         for (int i=0;i<int(fx.size());++i) {
             if (i>=int(out[12])) { if (fx[i]) fx[i]->hide(); continue; }
             std::array<double,12> info{};
             engine(Effect,i,0,info.data());
+            if (info[0]==7) {
+                biting=true;
+                if (!piece && !takeBite(static_cast<HWND>(ULongToHandle(ULONG(info[5]))),
+                                        physical(info[1],info[2]),info[4]>0)) {
+                    interrupt();
+                    return;
+                }
+            }
             if (!refresh && fx[i] && info==previousEffect[i] && IsWindowVisible(fx[i]->hwnd)) continue;
             previousEffect[i]=info;
             if (!fx[i]) { fx[i]=std::make_unique<Overlay>(); fx[i]->create(); }
-            effect(*fx[i],info.data(),physical(info[1],info[2]),scale);
+            effect(*fx[i],info.data(),physical(info[1],info[2]),scale,piece.get());
         }
+        if (!biting) releaseBite();
     }
     void tick() {
         ULONGLONG now=GetTickCount64();
@@ -368,6 +421,7 @@ struct Desktop {
         options(game,7);
         line(game);
         item(game,Games,L"Spontaneous Mischief",flags&1);
+        item(game,Bites,L"Allow Automatic Window Bites",flags&32,!reduced);
         item(game,Real,L"Allow Moving My Pointer",flags&2,!reduced);
         options(menu,10);
         line(menu);
@@ -407,6 +461,12 @@ struct Desktop {
         } else if (id==Pause) paused=!paused;
         else if (id==MoveHere) layout(MonitorFromPoint(point,MONITOR_DEFAULTTONEAREST));
         else if (id==Games) flags^=1;
+        else if (id==Bites) {
+            if ((flags&32) || MessageBoxW(owner,
+                L"Ducky may copy a small part of a visible window, including private text, during spontaneous mischief. "
+                L"The piece stays on screen until you catch him or open the menu. The app never saves or sends it. "
+                L"Allow automatic window bites?",Name,MB_YESNO|MB_DEFBUTTON2)==IDYES) flags^=32;
+        }
         else if (id==Real) flags^=2;
         else if (id==Auto) { flags^=4; if (!(flags&4)) engine(Memory,1,0,nullptr); }
         else if (id==Purr) flags^=8;
@@ -430,8 +490,8 @@ struct Desktop {
             if (group==5) {
                 shown|=4;
                 follow&=~4;
-                if (n==7 || (n>=26 && n<=28)) shown|=3;
-                if (n==8 || n==29) shown|=8;
+                if (n==7 || (n>=26 && n<=28) || n==37 || n==38) shown|=3;
+                if (n==8 || n==29 || n==39 || n==40) shown|=8;
             }
             if (group==6) {
                 shown|=8;
@@ -439,8 +499,8 @@ struct Desktop {
                 if (n==21) follow&=~4;
             }
             if (group==7) {
-                constexpr int mask[]={4,1,3,3,4,4,1,8};
-                if (n<8) shown|=mask[n];
+                constexpr int mask[]={4,1,3,3,4,4,1,8,8};
+                if (n<9) shown|=mask[n];
                 follow=0;
             }
             if (group==8 || group==9) {
@@ -669,9 +729,11 @@ void smoke(Desktop& d) {
     // Exercise cleanup tools and desktop effects on live layered windows.
     Overlay panel;
     panel.create();
+    Gdiplus::Bitmap sample(112,144,PixelFormat32bppRGB);
+    { Gdiplus::Graphics fill(&sample); fill.Clear(Gdiplus::Color(0xfff7bd27)); }
     for (int kind=0;kind<12;++kind) {
         double info[12]{double(kind),0,0,0.22,kind<6 ? 0.15:1.,1,0,0,1,0,.2,0};
-        effect(panel,info,{80,80},1);
+        effect(panel,info,{80,80},1,&sample);
         check(std::any_of(panel.pixels,panel.pixels+panel.width*panel.height,[](Pixel px){return px>>24;}));
     }
     for (int group=0;group<=10;++group) {

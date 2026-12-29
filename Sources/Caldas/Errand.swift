@@ -5,6 +5,11 @@ struct WindowBite {
     let point: CGPoint
     let inward: CGFloat
 
+    func crop(_ scale: CGFloat) -> CGRect {
+        CGRect(x: point.x - (inward < 0 ? 112 * scale : 0), y: point.y - 72 * scale,
+               width: 112 * scale, height: 144 * scale)
+    }
+
     static func find(_ windows: [Ledges.Window], in frame: CGRect, scale s: CGFloat, from feet: CGPoint) -> Self? {
         for (i, w) in windows.enumerated() {
             let r = w.rect.intersection(frame)
@@ -16,14 +21,62 @@ struct WindowBite {
                 for offset: CGFloat in [0.5, 0.33, 0.67] {
                     let p = CGPoint(x: x, y: r.minY + offset * r.height)
                     guard p.y >= frame.minY + 65 * s, p.y <= frame.maxY - 70 * s else { continue }
-                    let mark = CGRect(x: x - 31 * s, y: p.y - 31 * s, width: 62 * s, height: 62 * s)
+                    let edge = Self(id: w.id, point: p, inward: side)
+                    let mark = edge.crop(s)
+                    guard r.contains(mark) else { continue }
                     if !windows.prefix(i).contains(where: { $0.rect.intersects(mark) }) {
-                        return Self(id: w.id, point: p, inward: side)
+                        return edge
                     }
                 }
             }
         }
         return nil
+    }
+}
+
+// Pick a destination only when a leg ends. A close pursuit sends the thief
+// away from the player, with increasingly long pauses to make a catch possible.
+struct Getaway {
+    let frame: CGRect
+    let scale: CGFloat
+    private var leg = 0
+    private var nextTurn = 0.0
+    private var arrived: Double?
+    private var lastDodge = -10.0
+    private(set) var goal = CGPoint.zero
+    private(set) var taunting = false
+    private var horizontal: CGFloat = 1
+
+    init(frame: CGRect, scale: CGFloat) {
+        self.frame = frame
+        self.scale = scale
+    }
+
+    mutating func steer(_ t: Double, from p: CGPoint, pursuer: CGPoint?) -> CGPoint {
+        let dx = min(frame.width * 0.43, 128 * scale)
+        let dy = min(frame.height * 0.43, 135 * scale)
+        let room = frame.insetBy(dx: dx, dy: dy)
+        let near = pursuer.map { hypot($0.x - p.x, $0.y - p.y) < 158 * scale } ?? false
+        let dodge = near && t - lastDodge > 2.7 && t < 14
+        if hypot(goal.x - p.x, goal.y - p.y) < 38 * scale && arrived == nil { arrived = t }
+        taunting = arrived != nil
+        let pause = t < 8 ? 0.36 : t < 17 ? 0.83 : 1.85
+        if leg == 0 || t >= nextTurn || dodge || t - (arrived ?? t) >= pause {
+            if dodge { lastDodge = t }
+            if leg == 0 { horizontal = p.x < frame.midX ? 1 : -1 }
+            if leg > 0 && leg % 3 != 2 { horizontal *= -1 }
+            if dodge, let pursuer { horizontal = pursuer.x < p.x ? 1 : -1 }
+            let high = leg % 2 == 0
+            let fraction: CGFloat = leg % 3 == 1 ? 0.34 : 0.49
+            goal = CGPoint(x: room.midX + horizontal * room.width * fraction,
+                           y: room.midY + (high ? 1 : -1) * room.height * 0.47)
+            if abs(goal.y - p.y) < room.height * 0.28 { goal.y = 2 * room.midY - goal.y }
+            nextTurn = t + min(6.2, max(2.7, Double(hypot(goal.x - p.x, goal.y - p.y) / (245 * scale)) + pause))
+            arrived = nil
+            taunting = false
+            leg += 1
+        }
+        return CGPoint(x: goal.x, y: goal.y + (taunting ? 5 : 25) * scale * sin(t * 2.76))
     }
 }
 
@@ -38,9 +91,12 @@ struct Errand {
     let pickup: CGPoint
     let destination: CGPoint
     private(set) var contact: Double?
+    private var route: Getaway
+    private var projection: CGFloat
 
     init(now: Double, frame: CGRect, scale s: CGFloat, pointer: CGPoint, bite: WindowBite?) {
         start = now
+        route = Getaway(frame: frame, scale: s)
         self.frame = frame
         scale = s
         self.bite = bite
@@ -50,6 +106,7 @@ struct Errand {
         let approach = p.x - preferred * 46 * s
         let d = (frame.minX + 61 * s...frame.maxX - 61 * s).contains(approach) ? preferred : -preferred
         facing = d
+        projection = d
         let x = min(frame.maxX - 61 * s, max(frame.minX + 61 * s, p.x - d * 46 * s))
         let y = min(frame.maxY - 119 * s, max(frame.minY + 6 * s, p.y - 55 * s))
         pickup = CGPoint(x: x, y: y)
@@ -61,30 +118,36 @@ struct Errand {
     }
 
     func bill(_ feet: CGPoint) -> CGPoint {
-        CGPoint(x: feet.x + facing * 46 * scale, y: feet.y + 55 * scale)
+        CGPoint(x: feet.x + projection * 46 * scale, y: feet.y + 55 * scale)
     }
 
-    mutating func steer(now: Double, duck: Ducky) -> DuckFlight? {
+    mutating func steer(now: Double, duck: Ducky, pursuer: CGPoint? = nil) -> DuckFlight? {
         if contact == nil && now - start >= 0.55 && abs(duck.feet.x - pickup.x) < 2 * scale
             && abs(duck.feet.y - pickup.y) < 2 * scale && abs(duck.pose.yaw - Float(facing) * 1.12) < 0.09
         {
             contact = now + 0.24
         }
         let t = contact.map { now - $0 } ?? -1
-        guard t < 1.88 else { return nil }
+        if t >= 1.5 {
+            let goal = route.steer(t - 1.5, from: duck.feet, pursuer: pursuer)
+            projection = CGFloat(sin(duck.pose.yaw)) / sin(1.12)
+            let yaw: Float = abs(goal.x - duck.feet.x) < 20 * scale
+                ? duck.pose.yaw : (goal.x > duck.feet.x ? 1.12 : -1.12)
+            return DuckFlight(feet: goal, yaw: yaw, bill: route.taunting ? 0.36 : 0.16,
+                              gulp: route.taunting ? 0.49 : 0)
+        }
         let u = min(1, max(0, (t - 0.06) / 1.22))
         let k = u * u * (3 - 2 * u)
         let p = CGPoint(
             x: pickup.x + k * (destination.x - pickup.x),
             y: pickup.y + k * (destination.y - pickup.y) + 20 * scale * sin(.pi * u))
         let nip = max(0, 1 - abs(t + 0.13) * 7)
-        let release = max(0, 1 - abs(t - 1.52) * 7)
         let gulp = bite == nil ? 0 : max(0, 1 - abs(t - 0.64) * 3.5)
         let dx = pickup.x - duck.feet.x
         let heading: CGFloat = contact == nil && abs(dx) > 86 * scale ? (dx > 0 ? 1 : -1) : facing
         return DuckFlight(
             feet: p, yaw: Float(heading) * 1.12,
-            bill: Float(nip + (bite == nil ? release : 0)) * 0.78, gulp: Float(gulp))
+            bill: Float(nip) * 0.78 + (t >= 0 ? 0.16 : 0), gulp: Float(gulp))
     }
 }
 
