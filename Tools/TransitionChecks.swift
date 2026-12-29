@@ -87,7 +87,77 @@ import simd
         preconditionFailure("Surface breath never started")
     }
 
+    // Copy the simulation at four different points in a gesture. Each new
+    // command gets exactly the same starting pose and incoming velocity.
+    static func switches<Pet, Command: Equatable>(
+        _ initial: Pet, _ commands: [Command],
+        start: (inout Pet, Command) -> Void, step: (inout Pet, Double) -> Void,
+        smooth: (Pet, Pet) -> Bool
+    ) -> Int {
+        var count = 0
+        for first in commands {
+            var pet = initial
+            step(&pet, 0)
+            start(&pet, first)
+            for frame in 1...213 {
+                step(&pet, Double(frame) / 60)
+                guard [32, 68, 131, 213].contains(frame) else { continue }
+                for second in commands where second != first {
+                    var copy = pet
+                    start(&copy, second)
+                    step(&copy, Double(frame + 1) / 60)
+                    precondition(smooth(pet, copy), "Abrupt change from \(first) to \(second) at frame \(frame)")
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
+    enum Command: Equatable {
+        case play(Play), antic(Antic)
+    }
+
+    static func checkSwitches() {
+        var count = 0
+        let actions = Play.allCases.map(Command.play) + Antic.allCases.map(Command.antic)
+        for amelia in [false, true] {
+            count += switches(Motion(spontaneous: false, amelia: amelia), actions) { pet, command in
+                switch command {
+                case .play(let action): pet.play(action)
+                case .antic(let antic): pet.performAntic(antic)
+                }
+            } step: { pet, time in
+                pet.update(pointer: pointer, frame: field, scale: 1, time: time, reduced: false)
+            } smooth: { old, new in
+                let a = old.pose, b = new.pose
+                return max(length(a.left - b.left), length(a.rightPaw - b.rightPaw)) < 0.21
+                    && length(V(a.turn - b.turn, a.tilt - b.tilt, a.pitch - b.pitch)) < 0.16
+                    && length(V(a.sit - b.sit, a.lie - b.lie, a.boxing - b.boxing)) < 0.13
+                    && abs(angleDifference(a.roll, b.roll)) < 0.12
+                    && abs(angleDifference(a.yaw, b.yaw)) < 0.24 && abs(a.jump - b.jump) < 0.16
+            }
+        }
+        count += switches(Ducky(), DuckTrick.allCases) { $0.request($1) } step: { bird, time in
+            bird.step(now: time, frame: field, scale: 1, pointer: pointer, touched: false,
+                      caldas: CGPoint(x: 550, y: 50), amelia: CGPoint(x: 750, y: 50),
+                      fish: CGPoint(x: 850, y: 100), canChase: true, reduced: false)
+        } smooth: { old, new in
+            let a = old.pose, b = new.pose
+            return length(V(a.glance - b.glance, a.tilt - b.tilt, a.pitch - b.pitch)) < 0.17
+                && abs(angleDifference(a.spin, b.spin)) < 0.15
+                && abs(a.flap - b.flap) < 0.26 && abs(a.jump - b.jump) < 3.6
+        }
+        count += switches(Finnegan(), Finnegan.Activity.allCases) { $0.request($1) } step: { fish, time in
+            _ = fish.step(now: time, frame: field, scale: 1, pointer: pointer, cat: nil, reduced: false)
+        } smooth: { old, new in
+            abs(old.pose.pitch - new.pose.pitch) < 0.07 && abs(old.pose.gulp - new.pose.gulp) < 0.16
+        }
+        print("Checked the first frame after \(count) action switches at 60 Hz")
+    }
+
     static func main() {
+        checkSwitches()
         for hz in [15, 30, 60, 120] {
             kitten(hz, amelia: false)
             kitten(hz, amelia: true)
