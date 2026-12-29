@@ -64,6 +64,17 @@ Choose **Hide Amélia** to go back to Caldas and Finnegan. Choose **Show Amélia
 
 <img src="finnegan.jpg" width="540" alt="Finnegan with silver-blue scales and a flowing cobalt tail edged in red">
 
+Hold the pointer just ahead of Finnegan’s nose as he swims past. He may stop to give it a kiss and blow a bubble. Wiggle the pointer from side to side to catch his eye. A fast sweep past his face can send him darting away. He remembers gentle visits and favorite feeding spots until you quit.
+
+Open **Finnegan** in the cat menu to try a game.
+
+- **Feed a Pellet** drops a golden morsel. Watch him line up his mouth, take a bite and shimmy.
+- **Blow Bubbles** makes four bubbles that rise away from his lips.
+- **Play Peekaboo** brings him face to face with you. Try **Swim a Figure Eight** or **Race Across the Screen** to see him bank through turns.
+- **Kiss the Pointer** calls him over. Leave the pointer still and give him room to turn.
+- **Visit Amélia** lets him tease her while she’s awake or float beside her while she sleeps.
+- **Dance with Ducky** gets Ducky to copy his fins with little wing flaps. Show both pets to see this option.
+
 Try **Finnegan → Swim to the Surface**. He angles upward, fans his small fins to brake, takes one gulp and drifts away. Choose **Flare Fins** for a closer look at the red tips and the folds of his tail.
 
 Choose **Finnegan → Visit Caldas** in the cat menu. Watch Caldas follow the fish with his eyes, tilt his head and lift a paw. If the paw comes close enough, Finnegan darts away. Try **Swim Around Caldas** while Caldas is awake.

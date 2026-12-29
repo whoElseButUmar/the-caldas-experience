@@ -19,7 +19,7 @@ Windows may show an unknown publisher warning because the files are unsigned. Ke
 
 - **Together → Naps → Cuddle Up** brings the kittens together. You can pick from all 39 routines or let them choose. A window nap needs a visible top edge with room above it.
 - **Caldas** and **Amélia** each have their own **Movement**, **Play** and **Kitten Antics** menus. Turn on **Follow My Pointer** for either or both. Hold **Alt** to pet a kitten. Add **Shift** and move sideways to turn the kitten. Scroll while following to change where the kitten looks.
-- Try **Ducky → Butter Knife Parade** or **Finnegan → Fan Out Fins**. Hold **Alt** over Ducky's head, bill or belly for different reactions. You can turn on purring, chirrups and quacks under **Sounds**.
+- Try **Ducky → Butter Knife Parade** or **Finnegan → Feed a Pellet**. [Finnegan’s games](../docs/pet-guide.md#meet-finnegan) include pointer kisses, bubble blowing and a dance with Ducky. Hold **Alt** over Ducky's head, bill or belly for different reactions. You can turn on purring, chirrups and quacks under **Sounds**.
 - **Desktop Mischief → Steal a Pointer Copy → Kitten Chase** starts a chase. The real pointer stays under your control unless you turn on **Allow Moving My Pointer**. Move the mouse to interrupt a carry. The pets let clicks reach your windows.
 - Hold **Alt** over a mess to clean it. Wipe both sets of scratches, scoop into the bucket, dab water drops, push soil back into the hole, sweep crumbs or circle the yarn. **Clean Up Everything** removes all marks.
 - Use **Pet Size** to change the scale or **Move Pets to This Display** to switch monitors. To open the menu on another display, put the pointer there and launch the app again with the keyboard.

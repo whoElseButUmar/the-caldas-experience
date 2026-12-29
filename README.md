@@ -39,7 +39,7 @@ Pick a photo to watch a short clip. On Mac and Windows, the pets wander right ov
 
 **[Amélia](docs/pet-guide.md#meet-amélia)** sometimes waits until Caldas falls asleep, circles him twice, licks his forehead and curls up beside him.
 
-**[Finnegan](docs/pet-guide.md#meet-finnegan)** will swim right up to a kitten. Watch how quickly he changes his mind when a paw goes up.
+**[Finnegan](docs/pet-guide.md#meet-finnegan)** will give your pointer a kiss if you hold it still near his nose. Try **Feed a Pellet** or **Dance with Ducky** in his menu.
 
 **[Ducky](docs/pet-guide.md#meet-ducky)** can sneeze seven tiny mouse pointers across your screen. Nobody knows where he keeps them.
 

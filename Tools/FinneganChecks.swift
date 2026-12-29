@@ -127,9 +127,51 @@ import simd
         print("Checked feeding, bubbles, peekaboo, pointer kiss and hiding Ducky", hz, scale)
     }
 
+    static func checkCuriosity(_ hz: Int) {
+        let frame = CGRect(x: -1200, y: -275, width: 1200, height: 700)
+        func response(to gesture: Int) -> Finnegan.Activity {
+            var fish = Finnegan()
+            var cursor = CGPoint(x: frame.minX, y: frame.minY)
+            for i in 0...hz {
+                let x = fish.center.x + CGFloat(fish.pose.snout.x)
+                let y = fish.center.y + CGFloat(fish.pose.snout.y)
+                if i == 0 && gesture == 0 {
+                    cursor = CGPoint(x: frame.minX + 0.68 * frame.width - 88, y: frame.minY + 0.55 * frame.height - 13)
+                } else if gesture == 1 && i > 0 {
+                    let phase = Double(i) / Double(hz)
+                    cursor = CGPoint(x: x + 38 * sin(phase * 22), y: y + 44)
+                } else if gesture == 2 && i == 1 {
+                    cursor = CGPoint(x: x, y: y)
+                }
+                _ = fish.step(now: Double(i) / Double(hz), frame: frame, scale: 1, pointer: cursor,
+                              cat: nil, reduced: false)
+                if fish.activity != .cruise { break }
+            }
+            return fish.activity
+        }
+        precondition(response(to: 0) == .boop, "Did not investigate a still pointer")
+        precondition(response(to: 1) == .inspect, "Did not notice a wiggle")
+        precondition(response(to: 2) == .flee, "Did not react to a sudden sweep")
+
+        var solo = Finnegan()
+        let pointer = CGPoint(x: frame.minX, y: frame.minY)
+        var played = Set<Finnegan.Activity>()
+        for i in 0..<(hz * 180) {
+            _ = solo.step(now: Double(i) / Double(hz), frame: frame, scale: 1, pointer: pointer,
+                          cat: nil, reduced: false)
+            precondition(!solo.activity.requiresCat && frame.contains(solo.center))
+            played.insert(solo.activity)
+        }
+        for game in [Finnegan.Activity.snack, .bubbles, .eight, .sprint, .peek, .forage, .surface] {
+            precondition(played.contains(game), "Never chose \(game) while swimming alone")
+        }
+        print("Checked pointer gestures and three minutes of solo play at", hz, "Hz")
+    }
+
     static func main() {
         var seen = Set<Finnegan.Activity>()
         for hz in [15, 30, 60, 120] {
+            checkCuriosity(hz)
             for size: CGFloat in [0.625, 1, 1.5, 2] { checkGames(hz, size) }
             let rect = CGRect(x: -1320, y: -375, width: 1260, height: 760)
             let pointer = CGPoint(x: -900, y: 250)
