@@ -2,16 +2,16 @@
 
 Caldas, Amélia, Ducky and Finnegan move around your desktop in real time. Open the cat icon near the clock to choose an activity. Look under the hidden icons arrow if you don't see it.
 
-| Your PC | Windows 2.3.0 |
+| Your PC | Windows 2.4.0 |
 | --- | --- |
-| Intel or AMD, Windows 10 or 11 | [Install for x64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-Setup-x64.exe) or [download the portable x64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-x64.zip) |
-| Arm, including Snapdragon, Windows 11 | [Install for Arm64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-Setup-arm64.exe) or [download the portable Arm64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-arm64.zip) |
+| Intel or AMD, Windows 10 or 11 | [Install for x64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-Setup-x64.exe) or [download the portable x64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-x64.zip) |
+| Arm, including Snapdragon, Windows 11 | [Install for Arm64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-Setup-arm64.exe) or [download the portable Arm64 ZIP](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-arm64.zip) |
 
 Check **Settings → System → About → System type** if you're unsure. Both installers work offline and add a Start menu shortcut for your account. They don’t need administrator access or start the pets when you sign in.
 
 For a ZIP, choose **Extract All** and open **Caldas.exe** inside the extracted folder. Keep the DLL files beside it. Both formats include the Swift runtime.
 
-Windows may show an unknown publisher warning because the files are unsigned. Keep Windows security protections enabled. You can [check the SHA-256 hashes](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/SHA256SUMS.txt) or build from source.
+Windows may show an unknown publisher warning because the files are unsigned. Keep Windows security protections enabled. You can [check the SHA-256 hashes](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/SHA256SUMS.txt) or build from source.
 
 ![The Windows installer with all four pets and the Install and Cancel buttons](../docs/windows-setup.png)
 

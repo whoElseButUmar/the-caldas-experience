@@ -9,9 +9,9 @@
 
 <p align="center">
   <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/latest/download/The-Caldas-Experience.dmg"><img src="docs/download-mac.png" alt="Download for Mac (.dmg)" width="252"></a>
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-Setup-x64.exe"><img src="docs/download-windows.png" alt="Download for Windows x64 (.exe)" width="296"></a><br>
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-Setup-x64.exe"><img src="docs/download-windows.png" alt="Download for Windows x64 (.exe)" width="296"></a><br>
   macOS 13 or later · Windows 10 &amp; 11 on Intel or AMD<br>
-  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-Setup-arm64.exe">Windows 11 on Arm (Snapdragon)</a> ·
+  <a href="https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-Setup-arm64.exe">Windows 11 on Arm (Snapdragon)</a> ·
   <a href="Windows/README.md">Portable ZIPs</a> ·
   Free &amp; open source
 </p>
@@ -47,7 +47,7 @@ Pick a photo to watch a short clip. On Mac and Windows, the pets wander right ov
 
 ### Windows
 
-1. Choose [Intel or AMD (x64)](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-Setup-x64.exe) or [Arm64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.3.0/The-Caldas-Experience-Setup-arm64.exe). Check **Settings → System → About → System type** if you’re unsure.
+1. Choose [Intel or AMD (x64)](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-Setup-x64.exe) or [Arm64](https://github.com/whoElseButUmar/the-caldas-experience/releases/download/windows-v2.4.0/The-Caldas-Experience-Setup-arm64.exe). Check **Settings → System → About → System type** if you’re unsure.
 2. Open the installer and choose **Install**. It adds the pets to your Start menu for your account only. You can also [run them from a portable ZIP](Windows/README.md).
 3. Click the cat near the clock. Hold <kbd>Alt</kbd> and brush a kitten’s cheeks with your pointer.
 
